@@ -139,6 +139,10 @@ export default function LadderStage({ question, options, chosenId, probabilities
 
   const pathLength = 1000; // dash units; the real length comes from the path element
   const drawn = Math.max(0, Math.min(1, progress));
+  // Keep 60px between rails so adjacent touch targets and arrival cards never overlap.
+  const railSpan = railX(columns, columns - 1) - railX(columns, 0);
+  const minimumBoardWidth = columns > 1 ? Math.ceil((60 * (columns - 1) * VIEW_W) / railSpan) : 0;
+  const arrivalWidth = columns > 1 ? `calc(${(railSpan / (columns - 1) / VIEW_W) * 100}% - 4px)` : undefined;
   const chosenPct = Math.round((probabilities[chosenId] ?? 0) * 100);
 
   return (
@@ -146,81 +150,86 @@ export default function LadderStage({ question, options, chosenId, probabilities
       <p className="drama-question">{question}</p>
       <p className="ladder-hint">{start === null ? "사다리 어디에서 탈지 고르세요." : arrived ? "도착했어요!" : "사다리를 타는 중..."}</p>
 
-      <div className="ladder-board">
-        <div className="ladder-tops" aria-hidden={start !== null}>
-          {Array.from({ length: columns }).map((_, index) => (
-            <button
-              key={`top-${index}`}
-              type="button"
-              className={`ladder-top ${start === index ? "is-picked" : ""}`}
-              style={{ left: `${(railX(columns, index) / VIEW_W) * 100}%` }}
-              onClick={() => pick(index)}
-              disabled={start !== null}
-            >
-              {index + 1}
-            </button>
-          ))}
-        </div>
-
-        <svg className="ladder-svg" viewBox={`0 0 ${VIEW_W} ${VIEW_H}`} role="img" aria-label="사다리">
-          {Array.from({ length: columns }).map((_, index) => (
-            <line
-              key={`rail-${index}`}
-              x1={railX(columns, index)}
-              y1={RAIL_TOP}
-              x2={railX(columns, index)}
-              y2={RAIL_BOTTOM}
-              className="ladder-rail"
-            />
-          ))}
-          {rungs.map((row, rowIndex) =>
-            row.map((lane) => (
-              <line
-                key={`rung-${rowIndex}-${lane}`}
-                x1={railX(columns, lane)}
-                y1={rowY(rowIndex)}
-                x2={railX(columns, lane + 1)}
-                y2={rowY(rowIndex)}
-                className="ladder-rung"
-              />
-            )),
-          )}
-          {traced && (
-            <>
-              <path ref={pathRef} d={pathD} className="ladder-trace-base" />
-              <path
-                d={pathD}
-                className="ladder-trace"
-                pathLength={pathLength}
-                style={{ strokeDasharray: pathLength, strokeDashoffset: pathLength * (1 - drawn) }}
-              />
-              <circle cx={token.x} cy={token.y} r="9" className="ladder-token" />
-            </>
-          )}
-        </svg>
-
-        <div className="ladder-bottoms">
-          {Array.from({ length: columns }).map((_, index) => {
-            const label = labels?.[index];
-            const revealed = arrived && label;
-            const isArrival = arrived && traced?.end === index;
-            return (
-              <div
-                key={`bottom-${index}`}
-                className={`ladder-bottom ${isArrival ? "is-arrival" : ""}`}
+      <div className="ladder-scroll" role="region" aria-label="사다리 판 · 가로로 스크롤할 수 있습니다" tabIndex={0}>
+        <div className="ladder-board" style={{ minWidth: minimumBoardWidth }}>
+          <div className="ladder-tops" aria-hidden={start !== null}>
+            {Array.from({ length: columns }).map((_, index) => (
+              <button
+                key={`top-${index}`}
+                type="button"
+                className={`ladder-top ${start === index ? "is-picked" : ""}`}
                 style={{ left: `${(railX(columns, index) / VIEW_W) * 100}%` }}
+                onClick={() => pick(index)}
+                disabled={start !== null}
               >
-                {revealed ? (
-                  <>
-                    <b>{label.label}</b>
-                    <span>{Math.round((probabilities[label.id] ?? 0) * 100)}%</span>
-                  </>
-                ) : (
-                  <b className="ladder-hidden">?</b>
-                )}
-              </div>
-            );
-          })}
+                {index + 1}
+              </button>
+            ))}
+          </div>
+
+          <svg className="ladder-svg" viewBox={`0 0 ${VIEW_W} ${VIEW_H}`} role="img" aria-label="사다리">
+            {Array.from({ length: columns }).map((_, index) => (
+              <line
+                key={`rail-${index}`}
+                x1={railX(columns, index)}
+                y1={RAIL_TOP}
+                x2={railX(columns, index)}
+                y2={RAIL_BOTTOM}
+                className="ladder-rail"
+              />
+            ))}
+            {rungs.map((row, rowIndex) =>
+              row.map((lane) => (
+                <line
+                  key={`rung-${rowIndex}-${lane}`}
+                  x1={railX(columns, lane)}
+                  y1={rowY(rowIndex)}
+                  x2={railX(columns, lane + 1)}
+                  y2={rowY(rowIndex)}
+                  className="ladder-rung"
+                />
+              )),
+            )}
+            {traced && (
+              <>
+                <path ref={pathRef} d={pathD} className="ladder-trace-base" />
+                <path
+                  d={pathD}
+                  className="ladder-trace"
+                  pathLength={pathLength}
+                  style={{ strokeDasharray: pathLength, strokeDashoffset: pathLength * (1 - drawn) }}
+                />
+                <circle cx={token.x} cy={token.y} r="9" className="ladder-token" />
+              </>
+            )}
+          </svg>
+
+          <div className="ladder-bottoms">
+            {Array.from({ length: columns }).map((_, index) => {
+              const label = labels?.[index];
+              const revealed = arrived && label;
+              const isArrival = arrived && traced?.end === index;
+              return (
+                <div
+                  key={`bottom-${index}`}
+                  className={`ladder-bottom ${isArrival ? "is-arrival" : ""}`}
+                  style={{
+                    left: `${(railX(columns, index) / VIEW_W) * 100}%`,
+                    width: arrivalWidth,
+                  }}
+                >
+                  {revealed ? (
+                    <>
+                      <b title={label.label}>{label.label}</b>
+                      <span>{Math.round((probabilities[label.id] ?? 0) * 100)}%</span>
+                    </>
+                  ) : (
+                    <b className="ladder-hidden">?</b>
+                  )}
+                </div>
+              );
+            })}
+          </div>
         </div>
       </div>
 

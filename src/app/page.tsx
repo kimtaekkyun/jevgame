@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { ChangeEvent, CSSProperties, FormEvent } from "react";
 import CoinFlip from "./coin-flip";
 import LadderStage from "./ladder-stage";
@@ -250,6 +250,19 @@ export default function Home() {
   const [stageRun, setStageRun] = useState(0);
   const fileInput = useRef<HTMLInputElement>(null);
   const resultsRef = useRef<HTMLElement>(null);
+  const showHeadingRef = useRef<HTMLHeadingElement>(null);
+  const showButtonRef = useRef<HTMLButtonElement>(null);
+  const returningToInput = useRef(false);
+
+  useEffect(() => {
+    if (view === "show") {
+      window.scrollTo(0, 0);
+      showHeadingRef.current?.focus({ preventScroll: true });
+    } else if (returningToInput.current) {
+      returningToInput.current = false;
+      showButtonRef.current?.focus();
+    }
+  }, [view]);
 
   const hasBoxQuestion = questions.some((question) => question.type === "box");
   // Questions that get a staged reveal. Box answers stay in the summary.
@@ -465,6 +478,7 @@ export default function Home() {
   }
 
   function backToInput() {
+    returningToInput.current = true;
     setView("input");
     setStaging(false);
     setLoading(false);
@@ -493,7 +507,7 @@ export default function Home() {
         <section className="show-stage" id="top">
           <div className="show-heading">
             <span className="step-label">JEV&apos;S CHOICE</span>
-            <h1>Jev의 선택은?</h1>
+            <h1 ref={showHeadingRef} tabIndex={-1}>Jev의 선택은?</h1>
             {staging && stageQuestion && <p>{stageIndex + 1} / {stageQuestions.length} 번째 질문</p>}
           </div>
 
@@ -680,7 +694,7 @@ export default function Home() {
                   )}
 
                   {question.type === "box" && (
-                    <p className={`box-help ${imageDataUrl ? "box-ready" : "box-missing"}`}>{imageDataUrl ? `✓ 이미지 준비 완료 · ${imageName}` : "▧ 왼쪽에서 이미지를 선택해 주세요."}</p>
+                    <p className={`box-help ${imageDataUrl ? "box-ready" : "box-missing"}`}>{imageDataUrl ? `✓ 이미지 준비 완료 · ${imageName}` : "▧ 공통 상태에서 이미지를 선택해 주세요."}</p>
                   )}
                 </article>
               ))}
@@ -695,7 +709,7 @@ export default function Home() {
               {loading && view === "input" ? <><span className="button-spinner" /> 판단 중...</> : <>바로 결과 보기 <span>↗</span></>}
             </button>
             {stageQuestions.length > 0 && (
-              <button className="primary-button show-button" type="button" disabled={!canRun} onClick={openShow}>
+              <button ref={showButtonRef} className="primary-button show-button" type="button" disabled={!canRun} onClick={openShow}>
                 Jev의 선택은? <span>🪙</span>
               </button>
             )}

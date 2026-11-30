@@ -34,11 +34,13 @@ export default function CoinFlip({
   onReplay,
 }: Props) {
   const coinRef = useRef<HTMLDivElement>(null);
-  const arcRef = useRef<HTMLDivElement>(null);
+  const arcRef = useRef<HTMLButtonElement>(null);
   const [line, setLine] = useState(0);
+  const [started, setStarted] = useState(false);
   const [landed, setLanded] = useState(false);
 
   useEffect(() => {
+    if (!started) return;
     const turns = 9 + Math.floor(Math.random() * 3);
     const finalAngle = turns * 360 + (isYes ? 0 : 180);
 
@@ -66,7 +68,7 @@ export default function CoinFlip({
       lineTimers.forEach((timer) => window.clearTimeout(timer));
       window.clearTimeout(landTimer);
     };
-  }, [isYes]);
+  }, [isYes, started]);
 
   const answerLabel = isYes ? yesLabel : noLabel;
 
@@ -74,8 +76,15 @@ export default function CoinFlip({
     <div className="coin-drama">
       <p className="drama-question">{question}</p>
 
-      <div className="coin-stage">
-        <div className="coin-arc" ref={arcRef}>
+      <div className={`coin-stage ${started ? "is-tossing" : ""}`}>
+        <button
+          className="coin-arc"
+          ref={arcRef}
+          type="button"
+          onClick={() => { if (!started) setStarted(true); }}
+          disabled={started}
+          aria-label="동전을 던지기"
+        >
           <div className="coin-body" ref={coinRef}>
             <div className="coin-face coin-front">
               <b>{yesLabel}</b>
@@ -86,7 +95,7 @@ export default function CoinFlip({
               <small>NO</small>
             </div>
           </div>
-        </div>
+        </button>
         <div className="coin-shadow" />
       </div>
 
@@ -103,7 +112,9 @@ export default function CoinFlip({
           </div>
         </div>
       ) : (
-        <p className="drama-line" aria-live="polite">{LINES[line][1]}</p>
+        <p className="drama-line" aria-live="polite">
+          {started ? LINES[line][1] : "동전을 눌러 직접 던져보세요!"}
+        </p>
       )}
     </div>
   );

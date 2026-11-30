@@ -202,7 +202,7 @@ export default function LadderStage({ question, options, chosenId, probabilities
         <div className="ladder-bottoms">
           {Array.from({ length: columns }).map((_, index) => {
             const label = labels?.[index];
-            const revealed = arrived && label;
+            const revealed = start !== null && label;
             const isArrival = arrived && traced?.end === index;
             return (
               <div

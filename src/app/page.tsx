@@ -52,6 +52,23 @@ function makeQuestion(type: Primitive, index: number): Question {
   };
 }
 
+// The initial state is rendered on both the server and client, so its IDs must
+// be deterministic. Random IDs are safe for questions added after hydration.
+function makeInitialQuestion(): Question {
+  return {
+    id: "q1_initial",
+    type: "choice",
+    instructions: "",
+    options: [
+      { id: "opt_initial_1", label: "", description: "" },
+      { id: "opt_initial_2", label: "", description: "" },
+    ],
+    levels: ["", ""],
+    trueDescription: "",
+    falseDescription: "",
+  };
+}
+
 function probability(value: unknown): number | undefined {
   return typeof value === "number" && Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : undefined;
 }
@@ -224,7 +241,7 @@ export default function Home() {
   const [stateJson, setStateJson] = useState('{\n  "context": ""\n}');
   const [imageDataUrl, setImageDataUrl] = useState("");
   const [imageName, setImageName] = useState("");
-  const [questions, setQuestions] = useState<Question[]>(() => [makeQuestion("choice", 0)]);
+  const [questions, setQuestions] = useState<Question[]>(() => [makeInitialQuestion()]);
   const [result, setResult] = useState<RunResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -352,19 +369,19 @@ export default function Home() {
         ],
       }]);
     } else if (type === "noul") {
-      setStateText("사용자가 결제 버튼을 누른 뒤 화면이 멈췄다고 신고했다.");
+      setStateText("친구가 라면에 바닐라 아이스크림을 한 숟갈 넣으면 의외로 맛있다고 추천했다.");
       setQuestions([{
         ...makeQuestion("noul", 0),
-        instructions: "이 내용은 소프트웨어 버그 신고인가요?",
-        trueDescription: "버그 맞음",
-        falseDescription: "버그 아님",
+        instructions: "이 조합, 한 번쯤 도전해 볼 만한가요?",
+        trueDescription: "도전해 볼 만함 🍜",
+        falseDescription: "오늘은 말리기 🙅",
       }]);
     } else if (type === "score") {
-      setStateText("고객이 결제에 실패했고 청구서 납부 기한이 지났다.");
+      setStateText("친구가 '신라면보다 조금 맵고 먹다 보면 땀이 난다'고 한 떡볶이를 추천했다.");
       setQuestions([{
         ...makeQuestion("score", 0),
-        instructions: "이 문의의 긴급도를 평가해 주세요.",
-        levels: ["낮음 — 일반 문의", "보통 — 업무에 지장이 있으나 대안이 있음", "높음 — 결제나 계정 사용이 막힘"],
+        instructions: "이 떡볶이의 매운맛을 평가해 주세요.",
+        levels: ["1 — 맵찔이도 편하게 먹는 순한 맛", "2 — 기분 좋게 얼얼한 맛", "3 — 물을 찾게 되는 꽤 매운 맛", "4 — 우유 없이는 힘든 불지옥"],
       }]);
     } else {
       setStateText("첨부한 이미지에서 찾고 싶은 대상을 설명해 주세요.");
@@ -521,9 +538,9 @@ export default function Home() {
 
       <div className="template-strip">
         <span>빠른 예시</span>
-        <button type="button" onClick={() => loadTemplate("choice")}>메뉴 · Choice</button>
-        <button type="button" onClick={() => loadTemplate("noul")}>버그 판별 · Noul</button>
-        <button type="button" onClick={() => loadTemplate("score")}>긴급도 · Score</button>
+        <button type="button" onClick={() => loadTemplate("choice")}>Choice</button>
+        <button type="button" onClick={() => loadTemplate("noul")}>Noul</button>
+        <button type="button" onClick={() => loadTemplate("score")}>Score</button>
         <button type="button" onClick={() => loadTemplate("box")}>이미지 · Box</button>
       </div>
 

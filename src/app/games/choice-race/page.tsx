@@ -7,7 +7,7 @@ import PhysicsRace, { TOTAL_MARBLES } from "./physics-race";
 import type { RaceProgress } from "./physics-race";
 
 type Option = { id: string; label: string };
-type RankedOption = Option & { probability: number; marbleCount: number };
+type RankedOption = Option & { probability: number };
 type Phase = "setup" | "loading" | "ready" | "racing" | "results";
 
 const MAX_OPTIONS = 6;
@@ -15,18 +15,6 @@ const COLORS = ["#7354e4", "#f18a45", "#2e9b77", "#e35c79", "#4187d2", "#c29428"
 
 function probability(value: unknown): number | undefined {
   return typeof value === "number" && Number.isFinite(value) ? Math.max(0, value) : undefined;
-}
-
-function allocateMarbles(options: (Option & { probability: number })[]): RankedOption[] {
-  const exactCounts = options.map((option) => option.probability * TOTAL_MARBLES);
-  const counts = exactCounts.map(Math.floor);
-  let remaining = TOTAL_MARBLES - counts.reduce((sum, count) => sum + count, 0);
-  const remainderOrder = exactCounts
-    .map((count, index) => ({ index, remainder: count - Math.floor(count) }))
-    .sort((a, b) => b.remainder - a.remainder);
-  for (let index = 0; index < remaining; index += 1) counts[remainderOrder[index % remainderOrder.length].index] += 1;
-  return options.map((option, index) => ({ ...option, marbleCount: counts[index] }))
-    .sort((a, b) => b.probability - a.probability);
 }
 
 function normalizeProbabilities(options: Option[], answer: Record<string, unknown>): RankedOption[] {
@@ -37,10 +25,10 @@ function normalizeProbabilities(options: Option[], answer: Record<string, unknow
   const total = values.reduce<number>((sum, value) => sum + (value ?? 0), 0);
 
   if (total > 0) {
-    return allocateMarbles(options.map((option, index) => ({
+    return options.map((option, index) => ({
       ...option,
       probability: (values[index] ?? 0) / total,
-    })));
+    })).sort((a, b) => b.probability - a.probability);
   }
 
   const chosenId = typeof answer.choice === "string" ? answer.choice : "";
@@ -51,7 +39,7 @@ function normalizeProbabilities(options: Option[], answer: Record<string, unknow
       ? option.id === chosenId ? 0.6 : 0.4 / Math.max(1, options.length - 1)
       : 1 / options.length,
   }));
-  return allocateMarbles(fallback);
+  return fallback.sort((a, b) => b.probability - a.probability);
 }
 
 export default function ChoiceRacePage() {
@@ -63,7 +51,7 @@ export default function ChoiceRacePage() {
   const [draftOption, setDraftOption] = useState("");
   const [rankedOptions, setRankedOptions] = useState<RankedOption[]>([]);
   const [finishOrder, setFinishOrder] = useState<string[]>([]);
-  const [raceProgress, setRaceProgress] = useState<RaceProgress>({ launched: 0, settled: 0, elapsedMs: 0, scores: {} });
+  const [raceProgress, setRaceProgress] = useState<RaceProgress>({ launched: 0, settled: 0, elapsedMs: 0, counts: {} });
   const [error, setError] = useState("");
   const [runId, setRunId] = useState(0);
   const optionCounter = useRef(0);
@@ -141,15 +129,15 @@ export default function ChoiceRacePage() {
       launched: 0,
       settled: 0,
       elapsedMs: 0,
-      scores: Object.fromEntries(rankedOptions.map((option) => [option.id, 0])),
+      counts: Object.fromEntries(rankedOptions.map((option) => [option.id, 0])),
     });
     setRunId((current) => current + 1);
     setPhase("racing");
   }
 
-  function finishRace(order: string[], scores: Record<string, number>) {
+  function finishRace(order: string[], counts: Record<string, number>) {
     setFinishOrder(order);
-    setRaceProgress((current) => ({ ...current, settled: TOTAL_MARBLES, scores }));
+    setRaceProgress((current) => ({ ...current, settled: TOTAL_MARBLES, counts }));
     setPhase("results");
   }
 
@@ -160,7 +148,7 @@ export default function ChoiceRacePage() {
     setDraftOption("");
     setRankedOptions([]);
     setFinishOrder([]);
-    setRaceProgress({ launched: 0, settled: 0, elapsedMs: 0, scores: {} });
+    setRaceProgress({ launched: 0, settled: 0, elapsedMs: 0, counts: {} });
     setError("");
     setStep(0);
     optionCounter.current = 0;
@@ -226,7 +214,7 @@ export default function ChoiceRacePage() {
             <>
               <p className="race-prompt-kicker">3 · 선택지</p>
               <h1 className="race-prompt-title">경주에 참가할<br />선택지는 무엇인가요?</h1>
-              <p className="race-prompt-help">하나씩 적고 추가해 주세요. Jev의 확률만큼 구슬 팀의 크기가 정해져요.</p>
+              <p className="race-prompt-help">하나씩 적어주세요. 각 선택지가 차지할 경기장 면적은 Jev 확률대로 정해져요.</p>
               <form className="race-add-row" onSubmit={addOption}>
                 <input
                   className="race-text-input"
@@ -276,14 +264,14 @@ export default function ChoiceRacePage() {
       {phase === "ready" && (
         <section className="race-card-shell">
           <div className="race-ready-head">
-            <p className="race-prompt-kicker">Jev가 확률을 100개의 구슬로 바꿨어요</p>
-            <h1 className="race-prompt-title">팀 구슬 배분</h1>
+            <p className="race-prompt-kicker">Jev의 확률로 경기장 면적을 나눴어요</p>
+            <h1 className="race-prompt-title">출발 준비</h1>
             <p>상황: {stateText}<br />질문: {question}</p>
           </div>
-          <div className="race-share-bar" role="img" aria-label="확률에 비례한 구슬 배분">
+          <div className="race-share-bar" role="img" aria-label="Jev 확률에 비례한 선택지별 면적">
             {rankedOptions.map((option, index) => (
-              <span key={option.id} style={{ width: `${option.marbleCount}%`, background: COLORS[index % COLORS.length] }} title={`${option.label}: ${option.marbleCount}개`}>
-                {option.marbleCount >= 9 ? option.marbleCount : ""}
+              <span key={option.id} style={{ width: `${option.probability * 100}%`, background: COLORS[index % COLORS.length] }} title={`${option.label}: ${(option.probability * 100).toFixed(1)}% 면적`}>
+                {option.probability >= 0.09 ? `${Math.round(option.probability * 100)}%` : ""}
               </span>
             ))}
           </div>
@@ -292,14 +280,14 @@ export default function ChoiceRacePage() {
               <li className="race-start-item" key={option.id}>
                 <span className="race-start-rank" style={{ background: COLORS[index % COLORS.length] }}>{index + 1}</span>
                 <span className="race-start-name">{option.label}</span>
-                <span className="race-start-pct">{(option.probability * 100).toFixed(1)}% → {option.marbleCount}/100개</span>
+                <span className="race-start-pct">{(option.probability * 100).toFixed(1)}% 면적</span>
               </li>
             ))}
           </ol>
-          <p className="race-headstart-note"><b>Jev 확률을 100개 구슬로 바로 환산해요.</b> 예를 들어 60%면 60개를 배정합니다. 소수점은 구슬 100개에 맞춰 1% 단위로 나눠요. 모든 구슬은 같은 물리 코스와 0~3점 포켓을 거치며, 실제 우승은 물리 결과에 따라 달라집니다.</p>
+          <p className="race-headstart-note"><b>80% 선택지는 경기장 바닥의 80%를 차지해요.</b> 구슬 100개가 전체 폭에서 무작위로 떨어지고, 마지막에 각 영역에 모인 개수로 순위를 정합니다.</p>
           <div className="race-actions">
             <button className="race-secondary" type="button" onClick={goBack}>← 선택지 수정</button>
-            <button className="race-primary" type="button" onClick={startRace}>100개 구슬 레이스 시작 <span>🏁</span></button>
+            <button className="race-primary" type="button" onClick={startRace}>구슬 100개 떨어뜨리기 <span>🏁</span></button>
           </div>
         </section>
       )}
@@ -307,52 +295,45 @@ export default function ChoiceRacePage() {
       {(phase === "racing" || phase === "results") && (
         <section className="race-card-shell race-live-shell" aria-live="polite">
           <div className="race-ready-head">
-            <p className="race-prompt-kicker">{phase === "racing" ? "100개 구슬 팀 레이스" : "마지막 구슬이 점수를 얻었어요"}</p>
-            <h1 className="race-prompt-title">{phase === "racing" ? "구슬이 점수를 모으는 중" : "이번 레이스 순위"}</h1>
-            {phase === "racing" && <p>{raceProgress.launched}/{TOTAL_MARBLES} 출발 · {raceProgress.settled}/{TOTAL_MARBLES} 득점 · {(raceProgress.elapsedMs / 1000).toFixed(1)}초</p>}
+            <p className="race-prompt-kicker">{phase === "racing" ? "100개 구슬 · 물리 추첨" : "마지막 구슬이 영역에 들어왔어요"}</p>
+            <h1 className="race-prompt-title">{phase === "racing" ? "누가 더 많이 모았을까요?" : "이번 레이스 순위"}</h1>
+            {phase === "racing" && <p>{raceProgress.launched}/{TOTAL_MARBLES} 출발 · {raceProgress.settled}/{TOTAL_MARBLES} 영역 도착 · {(raceProgress.elapsedMs / 1000).toFixed(1)}초</p>}
           </div>
 
-          <div className="race-share-bar race-share-mini" role="img" aria-label="진행 중인 팀별 구슬 배분 비율">
-            {rankedOptions.map((option, index) => <span key={option.id} style={{ width: `${option.marbleCount}%`, background: COLORS[index % COLORS.length] }} title={`${option.label}: ${option.marbleCount}/100개`} />)}
+          {phase === "racing" ? (
+            <div className="race-count-strip" aria-label="현재 영역별 구슬 수">
+              {rankedOptions.map((option, index) => (
+                <span key={option.id}><i style={{ background: COLORS[index % COLORS.length] }} />{option.label} <b>{raceProgress.counts[option.id] ?? 0}</b></span>
+              ))}
+            </div>
+          ) : (
+            <div className="race-result-inline">
+              <strong>{winner ? `오늘의 구슬왕: ${winner.label}!` : "결과를 모으는 중…"}</strong>
+              <p>{winner ? `${raceProgress.counts[winner.id] ?? 0}개를 모았어요. ${winner.id === rankedOptions[0]?.id ? "가장 넓은 땅을 지켜냈어요!" : "작은 땅에서 역전 드라마를 썼어요!"}` : ""}</p>
+              <ol className="race-rank-lines" aria-label="최종 순위">
+                {finishOrder.map((id, index) => {
+                  const option = rankedOptions.find((runner) => runner.id === id);
+                  if (!option) return null;
+                  return <li key={id}><b>{index + 1}위</b><span>{option.label}</span><small>{raceProgress.counts[id] ?? 0}개 · 면적 {Math.round(option.probability * 100)}%</small></li>;
+                })}
+              </ol>
+            </div>
+          )}
+          <div className="race-share-bar race-share-mini" role="img" aria-label="진행 중인 선택지별 면적 비율">
+            {rankedOptions.map((option, index) => <span key={option.id} style={{ width: `${option.probability * 100}%`, background: COLORS[index % COLORS.length] }} title={`${option.label}: ${(option.probability * 100).toFixed(1)}% 면적`} />)}
           </div>
           <div className="race-track-frame">
             <PhysicsRace runners={rankedOptions} runId={runId} onProgress={setRaceProgress} onFinish={finishRace} />
           </div>
-          <div className="race-legend race-scoreboard" aria-label="선택지별 구슬 수와 누적 점수">
-            {rankedOptions.map((option, index) => (
-              <div className="race-legend-item" key={option.id}>
-                <i className="race-legend-dot" style={{ background: COLORS[index % COLORS.length] }} />
-                <div className="race-team-copy"><b>{option.label}</b><small>{option.marbleCount}/100개 · Jev {(option.probability * 100).toFixed(1)}%</small></div>
-                <strong>{raceProgress.scores[option.id] ?? 0}<small>점</small></strong>
-              </div>
-            ))}
-          </div>
-
           {phase === "racing" ? (
-            <p className="race-status" role="status">구슬이 코스를 통과하고 있어요…</p>
+            <p className="race-status" role="status">구슬이 각자 뽑힌 영역으로 굴러가고 있어요…</p>
           ) : (
-            <>
-              {winner && (
-                <div className="race-result-winner">
-                  <small>이번 레이스 1위 · {raceProgress.scores[winner.id] ?? 0}점</small>
-                  <strong>{winner.label}</strong>
-                  <span>Jev가 배분한 구슬 {winner.marbleCount}/100개 · 확률 {Math.round(winner.probability * 100)}%</span>
-                </div>
-              )}
-              <ol className="race-results-list" aria-label="최종 순위">
-                {finishOrder.map((id, index) => {
-                  const option = rankedOptions.find((runner) => runner.id === id);
-                  if (!option) return null;
-                  return <li key={id}><b>{index + 1}위</b><span>{option.label}</span><small>{raceProgress.scores[id] ?? 0}점 · {option.marbleCount}/100구슬</small></li>;
-                })}
-              </ol>
-              <div className="race-actions">
-                <button className="race-secondary" type="button" onClick={startOver}>처음부터</button>
-                <button className="race-primary" type="button" onClick={startRace}>같은 확률로 다시 경주 <span>↻</span></button>
-              </div>
-            </>
+            <div className="race-actions">
+              <button className="race-secondary" type="button" onClick={startOver}>처음부터</button>
+              <button className="race-primary" type="button" onClick={startRace}>다시 구슬 100개 <span>↻</span></button>
+            </div>
           )}
-          <p className="race-disclaimer">Jev 확률은 팀 구슬 수(100개 기준)에 비례해 반영됩니다. 최종 우승은 점수 포켓과 물리 충돌에 따라 달라져요.</p>
+          <p className="race-disclaimer">선택지별 바닥 너비는 Jev 확률과 정확히 비례합니다. 실제 구슬 수는 무작위 물리 레이스 결과예요.</p>
         </section>
       )}
     </main>

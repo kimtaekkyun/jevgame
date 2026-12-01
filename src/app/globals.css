@@ -649,9 +649,12 @@ textarea::placeholder, input::placeholder { color: #a7a8b7; }
 .race-start-rank { display: grid; width: 30px; height: 30px; place-items: center; border-radius: 50%; background: #f0edff; color: #7556df; font-size: 12px; font-weight: 950; }
 .race-start-item:first-child .race-start-rank { background: #fff0b9; color: #986e11; }
 .race-start-name { min-width: 0; overflow-wrap: anywhere; color: #3e4258; font-size: 13px; font-weight: 850; }
-.race-start-pct { color: #77718d; font-size: 12px; font-weight: 900; }
+.race-start-pct { color: #77718d; font-size: 11px; font-weight: 900; white-space: nowrap; }
 .race-headstart-note { margin: 0; padding: 10px 12px; border-radius: 11px; background: #f8f6ff; color: #77718d; font-size: 11px; line-height: 1.6; }
 .race-headstart-note b { color: #7052d3; }
+.race-share-bar { display: flex; width: 100%; height: 35px; overflow: hidden; margin: 14px 0; border: 2px solid #fff; border-radius: 12px; background: #f1eef7; box-shadow: 0 4px 14px #34276310; }
+.race-share-bar span { display: grid; min-width: 0; flex: 0 0 auto; place-items: center; overflow: hidden; color: #fff; font-size: 10px; font-weight: 950; text-shadow: 0 1px 3px #1c173866; transition: width .3s ease; }
+.race-share-mini { height: 11px; margin: 4px 0 7px; border-width: 1px; border-radius: 999px; }
 .race-track-frame { overflow: hidden; border: 1px solid #ebe8f2; border-radius: 17px; background: linear-gradient(#fffdf7, #fbfaff); }
 .race-track-canvas { display: block; width: 100%; height: auto; }
 .race-legend { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; margin: 12px 0; }
@@ -660,6 +663,11 @@ textarea::placeholder, input::placeholder { color: #a7a8b7; }
 .race-legend-item b { min-width: 0; flex: 1; overflow: hidden; color: #55586d; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
 .race-legend-item small { color: #908ca0; font-size: 9px; font-weight: 800; white-space: nowrap; }
 .race-legend-item em { color: #a17b25; font-size: 8px; font-style: normal; font-weight: 850; white-space: nowrap; }
+.race-team-copy { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 2px; }
+.race-team-copy b { flex: 0 1 auto; }
+.race-team-copy small { overflow: hidden; font-size: 8px; text-overflow: ellipsis; }
+.race-scoreboard .race-legend-item > strong { display: inline-flex; align-items: baseline; gap: 2px; color: #5f4b9e; font-size: 14px; white-space: nowrap; }
+.race-scoreboard .race-legend-item > strong small { color: #817a93; font-size: 8px; }
 .race-status { margin: 12px 0; color: #7b6a3f; text-align: center; font-size: 12px; font-weight: 850; }
 .race-result-winner { margin: 18px 0; padding: 18px; border: 1px solid #f1dfa5; border-radius: 15px; background: linear-gradient(120deg, #fff9e6, #fffdf6); text-align: center; }
 .race-result-winner small { display: block; color: #9b803e; font-size: 9px; font-weight: 900; letter-spacing: 1px; }
@@ -692,6 +700,9 @@ textarea::placeholder, input::placeholder { color: #a7a8b7; }
   .race-add-row { grid-template-columns: minmax(0, 1fr) auto; }
   .race-legend { grid-template-columns: 1fr 1fr; }
   .race-start-item { padding: 9px; }
+  .race-share-bar { height: 32px; margin: 10px 0; }
+  .race-start-pct { font-size: 10px; }
+  .race-scoreboard .race-legend-item > strong { font-size: 12px; }
   .race-topbar { min-height: 40px; margin-bottom: 6px; }
   .race-live-shell { padding: 11px; }
   .race-live-shell .race-ready-head { margin-bottom: 7px; }

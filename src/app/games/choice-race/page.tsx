@@ -1,24 +1,32 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import type { FormEvent } from "react";
-import Matter from "matter-js";
+import PhysicsRace, { TOTAL_MARBLES } from "./physics-race";
+import type { RaceProgress } from "./physics-race";
 
 type Option = { id: string; label: string };
-type RankedOption = Option & { probability: number };
+type RankedOption = Option & { probability: number; marbleCount: number };
 type Phase = "setup" | "loading" | "ready" | "racing" | "results";
 
 const MAX_OPTIONS = 6;
-const COLORS = ["#7354e4", "#f18a45", "#2e9b77", "#e35c79", "#4187d2", "#c29428", "#8651a7", "#3d9caa"];
+const COLORS = ["#7354e4", "#f18a45", "#2e9b77", "#e35c79", "#4187d2", "#c29428"];
 
 function probability(value: unknown): number | undefined {
   return typeof value === "number" && Number.isFinite(value) ? Math.max(0, value) : undefined;
 }
 
-function startAdvantageSteps(option: RankedOption, runners: RankedOption[]) {
-  const highestProbability = runners[0]?.probability ?? 0;
-  return highestProbability > 0 ? Math.round((option.probability / highestProbability) * 3) : 0;
+function allocateMarbles(options: (Option & { probability: number })[]): RankedOption[] {
+  const exactCounts = options.map((option) => option.probability * TOTAL_MARBLES);
+  const counts = exactCounts.map(Math.floor);
+  let remaining = TOTAL_MARBLES - counts.reduce((sum, count) => sum + count, 0);
+  const remainderOrder = exactCounts
+    .map((count, index) => ({ index, remainder: count - Math.floor(count) }))
+    .sort((a, b) => b.remainder - a.remainder);
+  for (let index = 0; index < remaining; index += 1) counts[remainderOrder[index % remainderOrder.length].index] += 1;
+  return options.map((option, index) => ({ ...option, marbleCount: counts[index] }))
+    .sort((a, b) => b.probability - a.probability);
 }
 
 function normalizeProbabilities(options: Option[], answer: Record<string, unknown>): RankedOption[] {
@@ -29,10 +37,10 @@ function normalizeProbabilities(options: Option[], answer: Record<string, unknow
   const total = values.reduce<number>((sum, value) => sum + (value ?? 0), 0);
 
   if (total > 0) {
-    return options.map((option, index) => ({
+    return allocateMarbles(options.map((option, index) => ({
       ...option,
       probability: (values[index] ?? 0) / total,
-    })).sort((a, b) => b.probability - a.probability);
+    })));
   }
 
   const chosenId = typeof answer.choice === "string" ? answer.choice : "";
@@ -43,234 +51,7 @@ function normalizeProbabilities(options: Option[], answer: Record<string, unknow
       ? option.id === chosenId ? 0.6 : 0.4 / Math.max(1, options.length - 1)
       : 1 / options.length,
   }));
-  return fallback.sort((a, b) => b.probability - a.probability);
-}
-
-function PhysicsRace({ runners, runId, onFinish }: {
-  runners: RankedOption[];
-  runId: number;
-  onFinish: (order: string[]) => void;
-}) {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const onFinishRef = useRef(onFinish);
-  useEffect(() => { onFinishRef.current = onFinish; }, [onFinish]);
-
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    const context = canvas?.getContext("2d");
-    if (!canvas || !context) return;
-
-    const WIDTH = 420;
-    const compact = window.innerWidth <= 600;
-    const HEIGHT = compact ? Math.round(Math.max(340, Math.min(440, window.innerHeight * 0.52))) : 620;
-    const START_LINE_Y = compact ? 80 : 113;
-    const FINISH_Y = HEIGHT - (compact ? 46 : 65);
-    const MAX_HEADSTART = Math.min(compact ? 38 : 52, HEIGHT * 0.1);
-    const PEG_ROWS = compact ? 7 : 10;
-    const FIRST_PEG_Y = START_LINE_Y + MAX_HEADSTART + 30;
-    const LAST_PEG_Y = FINISH_Y - 26;
-    const STEP_MS = 1000 / 60;
-    const engine = Matter.Engine.create({
-      gravity: { x: 0, y: 1, scale: 0.001 },
-      enableSleeping: false,
-      positionIterations: 7,
-      velocityIterations: 5,
-    });
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    canvas.width = WIDTH * dpr;
-    canvas.height = HEIGHT * dpr;
-    context.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-    const pegs: Matter.Body[] = [];
-    const leftWall = Matter.Bodies.rectangle(-8, HEIGHT / 2, 18, HEIGHT + 80, { isStatic: true, label: "wall" });
-    const rightWall = Matter.Bodies.rectangle(WIDTH + 8, HEIGHT / 2, 18, HEIGHT + 80, { isStatic: true, label: "wall" });
-    const floor = Matter.Bodies.rectangle(WIDTH / 2, HEIGHT + 25, WIDTH, 50, { isStatic: true, label: "floor" });
-
-    for (let row = 0; row < PEG_ROWS; row += 1) {
-      const y = FIRST_PEG_Y + (row * (LAST_PEG_Y - FIRST_PEG_Y)) / Math.max(1, PEG_ROWS - 1);
-      const offset = row % 2 === 0 ? 0 : 18;
-      for (let x = 25 + offset; x < WIDTH - 15; x += 36) {
-        const jitter = (Math.random() - 0.5) * 9;
-        pegs.push(Matter.Bodies.circle(x + jitter, y, 4.5, {
-          isStatic: true,
-          restitution: 0.76,
-          friction: 0,
-          label: "peg",
-        }));
-      }
-    }
-
-    const balls = runners.map((runner, index) => {
-      const advantage = startAdvantageSteps(runner, runners) / 3;
-      const spacing = WIDTH - 92;
-      const x = runners.length === 1
-        ? WIDTH / 2
-        : 46 + (index * spacing) / (runners.length - 1);
-      const ball = Matter.Bodies.circle(x + (Math.random() - 0.5) * 3, START_LINE_Y + advantage * MAX_HEADSTART, 10, {
-        restitution: 0.64,
-        friction: 0.008,
-        frictionAir: 0.001,
-        density: 0.0011,
-        label: `runner:${runner.id}`,
-      });
-      Matter.Body.setVelocity(ball, { x: (Math.random() - 0.5) * 0.65, y: 0.16 });
-      return { runner, body: ball, color: COLORS[index % COLORS.length], trail: [] as { x: number; y: number }[], finished: false };
-    });
-
-    Matter.Composite.add(engine.world, [leftWall, rightWall, floor, ...pegs, ...balls.map((ball) => ball.body)]);
-
-    const draw = () => {
-      const gradient = context.createLinearGradient(0, 0, 0, HEIGHT);
-      gradient.addColorStop(0, "#fffdf7");
-      gradient.addColorStop(1, "#f9f7ff");
-      context.clearRect(0, 0, WIDTH, HEIGHT);
-      context.fillStyle = gradient;
-      context.fillRect(0, 0, WIDTH, HEIGHT);
-
-      context.strokeStyle = "#e8e3f3";
-      context.lineWidth = 1;
-      context.setLineDash([4, 7]);
-      context.beginPath();
-      context.moveTo(18, START_LINE_Y);
-      context.lineTo(WIDTH - 18, START_LINE_Y);
-      context.stroke();
-      context.setLineDash([]);
-
-      context.strokeStyle = "#eee9f6";
-      context.lineWidth = 1;
-      context.setLineDash([2, 6]);
-      for (let step = 1; step <= 3; step += 1) {
-        const y = START_LINE_Y + (MAX_HEADSTART * step) / 3;
-        context.beginPath();
-        context.moveTo(28, y);
-        context.lineTo(WIDTH - 18, y);
-        context.stroke();
-        context.fillStyle = "#a59cb8";
-        context.font = "700 8px system-ui, sans-serif";
-        context.textAlign = "left";
-        context.fillText(`+${step}`, 5, y + 3);
-      }
-      context.setLineDash([]);
-
-      for (const peg of pegs) {
-        context.beginPath();
-        context.arc(peg.position.x, peg.position.y, 4.5, 0, Math.PI * 2);
-        context.fillStyle = "#d8d2e7";
-        context.fill();
-        context.beginPath();
-        context.arc(peg.position.x - 1, peg.position.y - 1, 1.4, 0, Math.PI * 2);
-        context.fillStyle = "#fff";
-        context.fill();
-      }
-
-      context.fillStyle = "#8273b5";
-      context.font = "800 10px system-ui, sans-serif";
-      context.textAlign = "left";
-      context.fillText("START · 확률↑ = 결승에 더 가까워요", 17, START_LINE_Y - 8);
-      context.textAlign = "right";
-      context.fillText("FINISH", WIDTH - 17, FINISH_Y - 8);
-      context.strokeStyle = "#d9c994";
-      context.lineWidth = 2;
-      context.setLineDash([7, 5]);
-      context.beginPath();
-      context.moveTo(0, FINISH_Y);
-      context.lineTo(WIDTH, FINISH_Y);
-      context.stroke();
-      context.setLineDash([]);
-
-      for (const item of balls) {
-        if (item.trail.length > 1 && !item.finished) {
-          context.beginPath();
-          context.moveTo(item.trail[0].x, item.trail[0].y);
-          for (const point of item.trail.slice(1)) context.lineTo(point.x, point.y);
-          context.strokeStyle = `${item.color}42`;
-          context.lineWidth = 3;
-          context.lineCap = "round";
-          context.stroke();
-        }
-
-        const { x, y } = item.body.position;
-        context.beginPath();
-        context.arc(x, y, 10, 0, Math.PI * 2);
-        context.fillStyle = item.color;
-        context.shadowColor = `${item.color}55`;
-        context.shadowBlur = 9;
-        context.fill();
-        context.shadowBlur = 0;
-        context.beginPath();
-        context.arc(x - 3, y - 3, 2.3, 0, Math.PI * 2);
-        context.fillStyle = "#ffffffb8";
-        context.fill();
-        context.fillStyle = "#fff";
-        context.font = "900 8px system-ui, sans-serif";
-        context.textAlign = "center";
-        context.textBaseline = "middle";
-        context.fillText(String(runners.indexOf(item.runner) + 1), x, y + 1);
-        context.textBaseline = "alphabetic";
-      }
-    };
-
-    let rafId = 0;
-    let previousTime = performance.now();
-    let accumulator = 0;
-    const startedAt = previousTime;
-    let didFinish = false;
-    const finishOrder: string[] = [];
-
-    const finishBall = (item: typeof balls[number]) => {
-      if (item.finished) return;
-      item.finished = true;
-      finishOrder.push(item.runner.id);
-      Matter.Body.setVelocity(item.body, { x: 0, y: 0 });
-      Matter.Body.setStatic(item.body, true);
-    };
-
-    const frame = (now: number) => {
-      accumulator += Math.min(now - previousTime, 48);
-      previousTime = now;
-      while (accumulator >= STEP_MS) {
-        Matter.Engine.update(engine, STEP_MS);
-        accumulator -= STEP_MS;
-
-        const crossing = balls
-          .filter((item) => !item.finished && item.body.position.y + 10 >= FINISH_Y)
-          .sort((a, b) => b.body.position.y - a.body.position.y);
-        crossing.forEach(finishBall);
-
-        if (now - startedAt > 10000) {
-          balls
-            .filter((item) => !item.finished)
-            .sort((a, b) => b.body.position.y - a.body.position.y || Math.random() - 0.5)
-            .forEach(finishBall);
-        }
-      }
-
-      for (const item of balls) {
-        if (!item.finished) {
-          item.trail.push({ x: item.body.position.x, y: item.body.position.y });
-          if (item.trail.length > 10) item.trail.shift();
-        }
-      }
-      draw();
-
-      if (!didFinish && finishOrder.length === balls.length) {
-        didFinish = true;
-        onFinishRef.current(finishOrder);
-        return;
-      }
-      rafId = window.requestAnimationFrame(frame);
-    };
-
-    draw();
-    rafId = window.requestAnimationFrame(frame);
-    return () => {
-      window.cancelAnimationFrame(rafId);
-      Matter.Engine.clear(engine);
-      Matter.Composite.clear(engine.world, false);
-    };
-  }, [runners, runId]);
-
-  return <canvas className="race-track-canvas" ref={canvasRef} aria-label="구슬들이 물리 코스를 달리는 경기" role="img" />;
+  return allocateMarbles(fallback);
 }
 
 export default function ChoiceRacePage() {
@@ -282,6 +63,7 @@ export default function ChoiceRacePage() {
   const [draftOption, setDraftOption] = useState("");
   const [rankedOptions, setRankedOptions] = useState<RankedOption[]>([]);
   const [finishOrder, setFinishOrder] = useState<string[]>([]);
+  const [raceProgress, setRaceProgress] = useState<RaceProgress>({ launched: 0, settled: 0, elapsedMs: 0, scores: {} });
   const [error, setError] = useState("");
   const [runId, setRunId] = useState(0);
   const optionCounter = useRef(0);
@@ -355,12 +137,19 @@ export default function ChoiceRacePage() {
 
   function startRace() {
     setFinishOrder([]);
+    setRaceProgress({
+      launched: 0,
+      settled: 0,
+      elapsedMs: 0,
+      scores: Object.fromEntries(rankedOptions.map((option) => [option.id, 0])),
+    });
     setRunId((current) => current + 1);
     setPhase("racing");
   }
 
-  function finishRace(order: string[]) {
+  function finishRace(order: string[], scores: Record<string, number>) {
     setFinishOrder(order);
+    setRaceProgress((current) => ({ ...current, settled: TOTAL_MARBLES, scores }));
     setPhase("results");
   }
 
@@ -371,6 +160,7 @@ export default function ChoiceRacePage() {
     setDraftOption("");
     setRankedOptions([]);
     setFinishOrder([]);
+    setRaceProgress({ launched: 0, settled: 0, elapsedMs: 0, scores: {} });
     setError("");
     setStep(0);
     optionCounter.current = 0;
@@ -379,7 +169,6 @@ export default function ChoiceRacePage() {
 
   const winnerId = finishOrder[0];
   const winner = rankedOptions.find((option) => option.id === winnerId);
-  const jevFavorite = rankedOptions[0];
   const activeStep = phase === "setup" || phase === "loading" ? step : 2;
 
   return (
@@ -437,7 +226,7 @@ export default function ChoiceRacePage() {
             <>
               <p className="race-prompt-kicker">3 · 선택지</p>
               <h1 className="race-prompt-title">경주에 참가할<br />선택지는 무엇인가요?</h1>
-              <p className="race-prompt-help">하나씩 적고 추가해 주세요. Jev가 확률이 높은 순으로 출발선에 세워요.</p>
+              <p className="race-prompt-help">하나씩 적고 추가해 주세요. Jev의 확률만큼 구슬 팀의 크기가 정해져요.</p>
               <form className="race-add-row" onSubmit={addOption}>
                 <input
                   className="race-text-input"
@@ -487,23 +276,30 @@ export default function ChoiceRacePage() {
       {phase === "ready" && (
         <section className="race-card-shell">
           <div className="race-ready-head">
-            <p className="race-prompt-kicker">Jev가 출발 순서를 정했어요</p>
-            <h1 className="race-prompt-title">확률 출발선</h1>
+            <p className="race-prompt-kicker">Jev가 확률을 100개의 구슬로 바꿨어요</p>
+            <h1 className="race-prompt-title">팀 구슬 배분</h1>
             <p>상황: {stateText}<br />질문: {question}</p>
+          </div>
+          <div className="race-share-bar" role="img" aria-label="확률에 비례한 구슬 배분">
+            {rankedOptions.map((option, index) => (
+              <span key={option.id} style={{ width: `${option.marbleCount}%`, background: COLORS[index % COLORS.length] }} title={`${option.label}: ${option.marbleCount}개`}>
+                {option.marbleCount >= 9 ? option.marbleCount : ""}
+              </span>
+            ))}
           </div>
           <ol className="race-start-list">
             {rankedOptions.map((option, index) => (
               <li className="race-start-item" key={option.id}>
-                <span className="race-start-rank">{index + 1}</span>
+                <span className="race-start-rank" style={{ background: COLORS[index % COLORS.length] }}>{index + 1}</span>
                 <span className="race-start-name">{option.label}</span>
-                <span className="race-start-pct">{Math.round(option.probability * 100)}% · {startAdvantageSteps(option, rankedOptions)}칸 앞</span>
+                <span className="race-start-pct">{(option.probability * 100).toFixed(1)}% → {option.marbleCount}/100개</span>
               </li>
             ))}
           </ol>
-          <p className="race-headstart-note"><b>Jev 확률을 출발 위치로 바꿔요.</b> 확률 1위는 최대 3칸 앞에서 시작하고, 나머지는 확률에 비례해 출발해요. 장애물에 부딪히면 역전도 가능합니다.</p>
+          <p className="race-headstart-note"><b>Jev 확률을 100개 구슬로 바로 환산해요.</b> 예를 들어 60%면 60개를 배정합니다. 소수점은 구슬 100개에 맞춰 1% 단위로 나눠요. 모든 구슬은 같은 물리 코스와 0~3점 포켓을 거치며, 실제 우승은 물리 결과에 따라 달라집니다.</p>
           <div className="race-actions">
             <button className="race-secondary" type="button" onClick={goBack}>← 선택지 수정</button>
-            <button className="race-primary" type="button" onClick={startRace}>출발! <span>🏁</span></button>
+            <button className="race-primary" type="button" onClick={startRace}>100개 구슬 레이스 시작 <span>🏁</span></button>
           </div>
         </section>
       )}
@@ -511,19 +307,23 @@ export default function ChoiceRacePage() {
       {(phase === "racing" || phase === "results") && (
         <section className="race-card-shell race-live-shell" aria-live="polite">
           <div className="race-ready-head">
-            <p className="race-prompt-kicker">{phase === "racing" ? "구슬들이 달리고 있어요" : "결승선 통과!"}</p>
-            <h1 className="race-prompt-title">{phase === "racing" ? "누가 먼저 도착할까요?" : "이번 경주의 순위"}</h1>
-            {phase === "racing" && <p>확률이 높을수록 결승선에 가까운 곳에서 출발해요. 충돌로 역전도 가능!</p>}
+            <p className="race-prompt-kicker">{phase === "racing" ? "100개 구슬 팀 레이스" : "마지막 구슬이 점수를 얻었어요"}</p>
+            <h1 className="race-prompt-title">{phase === "racing" ? "구슬이 점수를 모으는 중" : "이번 레이스 순위"}</h1>
+            {phase === "racing" && <p>{raceProgress.launched}/{TOTAL_MARBLES} 출발 · {raceProgress.settled}/{TOTAL_MARBLES} 득점 · {(raceProgress.elapsedMs / 1000).toFixed(1)}초</p>}
           </div>
 
-          <div className="race-track-frame">
-            <PhysicsRace runners={rankedOptions} runId={runId} onFinish={finishRace} />
+          <div className="race-share-bar race-share-mini" role="img" aria-label="진행 중인 팀별 구슬 배분 비율">
+            {rankedOptions.map((option, index) => <span key={option.id} style={{ width: `${option.marbleCount}%`, background: COLORS[index % COLORS.length] }} title={`${option.label}: ${option.marbleCount}/100개`} />)}
           </div>
-          <div className="race-legend" aria-label="선택지별 Jev 확률">
+          <div className="race-track-frame">
+            <PhysicsRace runners={rankedOptions} runId={runId} onProgress={setRaceProgress} onFinish={finishRace} />
+          </div>
+          <div className="race-legend race-scoreboard" aria-label="선택지별 구슬 수와 누적 점수">
             {rankedOptions.map((option, index) => (
               <div className="race-legend-item" key={option.id}>
                 <i className="race-legend-dot" style={{ background: COLORS[index % COLORS.length] }} />
-                <b>{option.label}</b><small>{Math.round(option.probability * 100)}%</small><em>{startAdvantageSteps(option, rankedOptions)}칸 앞</em>
+                <div className="race-team-copy"><b>{option.label}</b><small>{option.marbleCount}/100개 · Jev {(option.probability * 100).toFixed(1)}%</small></div>
+                <strong>{raceProgress.scores[option.id] ?? 0}<small>점</small></strong>
               </div>
             ))}
           </div>
@@ -534,16 +334,16 @@ export default function ChoiceRacePage() {
             <>
               {winner && (
                 <div className="race-result-winner">
-                  <small>이번 레이스 1위</small>
+                  <small>이번 레이스 1위 · {raceProgress.scores[winner.id] ?? 0}점</small>
                   <strong>{winner.label}</strong>
-                  <span>{winner.id === jevFavorite?.id ? "Jev의 1순위가 그대로 우승했어요!" : `Jev의 1순위 ${jevFavorite?.label}을(를) 제치고 우승했어요!`}</span>
+                  <span>Jev가 배분한 구슬 {winner.marbleCount}/100개 · 확률 {Math.round(winner.probability * 100)}%</span>
                 </div>
               )}
               <ol className="race-results-list" aria-label="최종 순위">
                 {finishOrder.map((id, index) => {
                   const option = rankedOptions.find((runner) => runner.id === id);
                   if (!option) return null;
-                  return <li key={id}><b>{index + 1}위</b><span>{option.label}</span><small>Jev 확률 {Math.round(option.probability * 100)}%</small></li>;
+                  return <li key={id}><b>{index + 1}위</b><span>{option.label}</span><small>{raceProgress.scores[id] ?? 0}점 · {option.marbleCount}/100구슬</small></li>;
                 })}
               </ol>
               <div className="race-actions">
@@ -552,7 +352,7 @@ export default function ChoiceRacePage() {
               </div>
             </>
           )}
-          <p className="race-disclaimer">Jev의 확률은 출발에 작은 이점만 줘요. 경주 결과는 물리 시뮬레이션과 무작위 코스에 따라 달라집니다.</p>
+          <p className="race-disclaimer">Jev 확률은 팀 구슬 수(100개 기준)에 비례해 반영됩니다. 최종 우승은 점수 포켓과 물리 충돌에 따라 달라져요.</p>
         </section>
       )}
     </main>

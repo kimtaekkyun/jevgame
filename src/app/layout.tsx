@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "인생은 객관식 — Jev가 고르는 객관식",
-  description: "상황과 질문을 넣으면 Jev가 확률로 답합니다. 동전을 던져 구경할 수도 있어요.",
+  title: "인생은 객관식 — Jev 게임 룸",
+  description: "Jev의 선택 확률로 물리 레이스를 즐기거나, Playground에서 직접 질문을 만들어 보세요.",
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {

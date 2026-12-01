@@ -17,7 +17,7 @@ export function proxy(request: NextRequest) {
     return hasAccess ? NextResponse.redirect(new URL("/", request.url)) : NextResponse.next();
   }
 
-  if (pathname === "/" && !hasAccess) {
+  if (!hasAccess) {
     return NextResponse.rewrite(new URL("/welcome", request.url));
   }
 

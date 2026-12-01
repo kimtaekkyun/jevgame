@@ -658,7 +658,8 @@ textarea::placeholder, input::placeholder { color: #a7a8b7; }
 .race-legend-item { display: flex; min-width: 0; align-items: center; gap: 8px; padding: 8px 9px; border: 1px solid #eeecf3; border-radius: 10px; background: #fff; }
 .race-legend-dot { width: 11px; height: 11px; flex: 0 0 11px; border-radius: 50%; }
 .race-legend-item b { min-width: 0; flex: 1; overflow: hidden; color: #55586d; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
-.race-legend-item small { color: #908ca0; font-size: 9px; font-weight: 800; }
+.race-legend-item small { color: #908ca0; font-size: 9px; font-weight: 800; white-space: nowrap; }
+.race-legend-item em { color: #a17b25; font-size: 8px; font-style: normal; font-weight: 850; white-space: nowrap; }
 .race-status { margin: 12px 0; color: #7b6a3f; text-align: center; font-size: 12px; font-weight: 850; }
 .race-result-winner { margin: 18px 0; padding: 18px; border: 1px solid #f1dfa5; border-radius: 15px; background: linear-gradient(120deg, #fff9e6, #fffdf6); text-align: center; }
 .race-result-winner small { display: block; color: #9b803e; font-size: 9px; font-weight: 900; letter-spacing: 1px; }
@@ -691,4 +692,17 @@ textarea::placeholder, input::placeholder { color: #a7a8b7; }
   .race-add-row { grid-template-columns: minmax(0, 1fr) auto; }
   .race-legend { grid-template-columns: 1fr 1fr; }
   .race-start-item { padding: 9px; }
+  .race-topbar { min-height: 40px; margin-bottom: 6px; }
+  .race-live-shell { padding: 11px; }
+  .race-live-shell .race-ready-head { margin-bottom: 7px; }
+  .race-live-shell .race-ready-head .race-prompt-kicker { margin: 0 0 3px; }
+  .race-live-shell .race-prompt-title { font-size: 20px; line-height: 1.12; }
+  .race-live-shell .race-ready-head > p:not(.race-prompt-kicker) { margin: 4px 0 0; font-size: 10px; line-height: 1.35; }
+  .race-live-shell .race-track-frame { border-radius: 12px; }
+  .race-live-shell .race-legend { gap: 4px; margin: 6px 0; }
+  .race-live-shell .race-legend-item { gap: 5px; padding: 5px 6px; }
+  .race-live-shell .race-legend-item b { font-size: 9px; }
+  .race-live-shell .race-legend-item small, .race-live-shell .race-legend-item em { font-size: 8px; }
+  .race-live-shell .race-status { margin: 5px 0; font-size: 10px; }
+  .race-live-shell .race-disclaimer { margin: 5px 0 0; font-size: 8px; }
 }

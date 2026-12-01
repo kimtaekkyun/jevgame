@@ -9,11 +9,16 @@ type Option = { id: string; label: string };
 type RankedOption = Option & { probability: number };
 type Phase = "setup" | "loading" | "ready" | "racing" | "results";
 
-const MAX_OPTIONS = 8;
+const MAX_OPTIONS = 6;
 const COLORS = ["#7354e4", "#f18a45", "#2e9b77", "#e35c79", "#4187d2", "#c29428", "#8651a7", "#3d9caa"];
 
 function probability(value: unknown): number | undefined {
   return typeof value === "number" && Number.isFinite(value) ? Math.max(0, value) : undefined;
+}
+
+function startAdvantageSteps(option: RankedOption, runners: RankedOption[]) {
+  const highestProbability = runners[0]?.probability ?? 0;
+  return highestProbability > 0 ? Math.round((option.probability / highestProbability) * 3) : 0;
 }
 
 function normalizeProbabilities(options: Option[], answer: Record<string, unknown>): RankedOption[] {
@@ -56,8 +61,14 @@ function PhysicsRace({ runners, runId, onFinish }: {
     if (!canvas || !context) return;
 
     const WIDTH = 420;
-    const HEIGHT = 620;
-    const FINISH_Y = 555;
+    const compact = window.innerWidth <= 600;
+    const HEIGHT = compact ? Math.round(Math.max(340, Math.min(440, window.innerHeight * 0.52))) : 620;
+    const START_LINE_Y = compact ? 80 : 113;
+    const FINISH_Y = HEIGHT - (compact ? 46 : 65);
+    const MAX_HEADSTART = Math.min(compact ? 38 : 52, HEIGHT * 0.1);
+    const PEG_ROWS = compact ? 7 : 10;
+    const FIRST_PEG_Y = START_LINE_Y + MAX_HEADSTART + 30;
+    const LAST_PEG_Y = FINISH_Y - 26;
     const STEP_MS = 1000 / 60;
     const engine = Matter.Engine.create({
       gravity: { x: 0, y: 1, scale: 0.001 },
@@ -75,8 +86,8 @@ function PhysicsRace({ runners, runId, onFinish }: {
     const rightWall = Matter.Bodies.rectangle(WIDTH + 8, HEIGHT / 2, 18, HEIGHT + 80, { isStatic: true, label: "wall" });
     const floor = Matter.Bodies.rectangle(WIDTH / 2, HEIGHT + 25, WIDTH, 50, { isStatic: true, label: "floor" });
 
-    for (let row = 0; row < 10; row += 1) {
-      const y = 145 + row * 39;
+    for (let row = 0; row < PEG_ROWS; row += 1) {
+      const y = FIRST_PEG_Y + (row * (LAST_PEG_Y - FIRST_PEG_Y)) / Math.max(1, PEG_ROWS - 1);
       const offset = row % 2 === 0 ? 0 : 18;
       for (let x = 25 + offset; x < WIDTH - 15; x += 36) {
         const jitter = (Math.random() - 0.5) * 9;
@@ -89,21 +100,20 @@ function PhysicsRace({ runners, runId, onFinish }: {
       }
     }
 
-    const maximumProbability = Math.max(...runners.map((runner) => runner.probability), 0.0001);
     const balls = runners.map((runner, index) => {
-      const advantage = runner.probability / maximumProbability;
+      const advantage = startAdvantageSteps(runner, runners) / 3;
       const spacing = WIDTH - 92;
       const x = runners.length === 1
         ? WIDTH / 2
         : 46 + (index * spacing) / (runners.length - 1);
-      const ball = Matter.Bodies.circle(x + (Math.random() - 0.5) * 3, 126 - advantage * 12, 10, {
+      const ball = Matter.Bodies.circle(x + (Math.random() - 0.5) * 3, START_LINE_Y + advantage * MAX_HEADSTART, 10, {
         restitution: 0.64,
         friction: 0.008,
         frictionAir: 0.001,
         density: 0.0011,
         label: `runner:${runner.id}`,
       });
-      Matter.Body.setVelocity(ball, { x: (Math.random() - 0.5) * 0.65, y: 0.12 + advantage * 0.07 });
+      Matter.Body.setVelocity(ball, { x: (Math.random() - 0.5) * 0.65, y: 0.16 });
       return { runner, body: ball, color: COLORS[index % COLORS.length], trail: [] as { x: number; y: number }[], finished: false };
     });
 
@@ -121,9 +131,25 @@ function PhysicsRace({ runners, runId, onFinish }: {
       context.lineWidth = 1;
       context.setLineDash([4, 7]);
       context.beginPath();
-      context.moveTo(18, 113);
-      context.lineTo(WIDTH - 18, 113);
+      context.moveTo(18, START_LINE_Y);
+      context.lineTo(WIDTH - 18, START_LINE_Y);
       context.stroke();
+      context.setLineDash([]);
+
+      context.strokeStyle = "#eee9f6";
+      context.lineWidth = 1;
+      context.setLineDash([2, 6]);
+      for (let step = 1; step <= 3; step += 1) {
+        const y = START_LINE_Y + (MAX_HEADSTART * step) / 3;
+        context.beginPath();
+        context.moveTo(28, y);
+        context.lineTo(WIDTH - 18, y);
+        context.stroke();
+        context.fillStyle = "#a59cb8";
+        context.font = "700 8px system-ui, sans-serif";
+        context.textAlign = "left";
+        context.fillText(`+${step}`, 5, y + 3);
+      }
       context.setLineDash([]);
 
       for (const peg of pegs) {
@@ -140,7 +166,7 @@ function PhysicsRace({ runners, runId, onFinish }: {
       context.fillStyle = "#8273b5";
       context.font = "800 10px system-ui, sans-serif";
       context.textAlign = "left";
-      context.fillText("START", 17, 103);
+      context.fillText("START · 확률↑ = 결승에 더 가까워요", 17, START_LINE_Y - 8);
       context.textAlign = "right";
       context.fillText("FINISH", WIDTH - 17, FINISH_Y - 8);
       context.strokeStyle = "#d9c994";
@@ -470,11 +496,11 @@ export default function ChoiceRacePage() {
               <li className="race-start-item" key={option.id}>
                 <span className="race-start-rank">{index + 1}</span>
                 <span className="race-start-name">{option.label}</span>
-                <span className="race-start-pct">{Math.round(option.probability * 100)}%</span>
+                <span className="race-start-pct">{Math.round(option.probability * 100)}% · {startAdvantageSteps(option, rankedOptions)}칸 앞</span>
               </li>
             ))}
           </ol>
-          <p className="race-headstart-note"><b>확률이 높은 선택지는 아주 조금 앞에서 출발</b>해요. 하지만 코스의 충돌과 튕김은 물리가 정하니 역전할 수 있어요.</p>
+          <p className="race-headstart-note"><b>Jev 확률을 출발 위치로 바꿔요.</b> 확률 1위는 최대 3칸 앞에서 시작하고, 나머지는 확률에 비례해 출발해요. 장애물에 부딪히면 역전도 가능합니다.</p>
           <div className="race-actions">
             <button className="race-secondary" type="button" onClick={goBack}>← 선택지 수정</button>
             <button className="race-primary" type="button" onClick={startRace}>출발! <span>🏁</span></button>
@@ -483,11 +509,11 @@ export default function ChoiceRacePage() {
       )}
 
       {(phase === "racing" || phase === "results") && (
-        <section className="race-card-shell" aria-live="polite">
+        <section className="race-card-shell race-live-shell" aria-live="polite">
           <div className="race-ready-head">
             <p className="race-prompt-kicker">{phase === "racing" ? "구슬들이 달리고 있어요" : "결승선 통과!"}</p>
             <h1 className="race-prompt-title">{phase === "racing" ? "누가 먼저 도착할까요?" : "이번 경주의 순위"}</h1>
-            {phase === "racing" && <p>Jev의 확률대로만 흘러가지는 않아요. 끝까지 지켜봐요!</p>}
+            {phase === "racing" && <p>확률이 높을수록 결승선에 가까운 곳에서 출발해요. 충돌로 역전도 가능!</p>}
           </div>
 
           <div className="race-track-frame">
@@ -497,7 +523,7 @@ export default function ChoiceRacePage() {
             {rankedOptions.map((option, index) => (
               <div className="race-legend-item" key={option.id}>
                 <i className="race-legend-dot" style={{ background: COLORS[index % COLORS.length] }} />
-                <b>{option.label}</b><small>{Math.round(option.probability * 100)}%</small>
+                <b>{option.label}</b><small>{Math.round(option.probability * 100)}%</small><em>{startAdvantageSteps(option, rankedOptions)}칸 앞</em>
               </div>
             ))}
           </div>

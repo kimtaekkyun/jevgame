@@ -665,15 +665,28 @@ textarea::placeholder, input::placeholder { color: #a7a8b7; }
 .roulette-pointer { position: absolute; z-index: 2; top: -4px; left: 50%; width: 0; height: 0; transform: translateX(-50%); border-right: 13px solid transparent; border-left: 13px solid transparent; border-top: 25px solid #f7d36e; filter: drop-shadow(0 3px 2px #20183277); }
 .roulette-wheel-rotor { width: 100%; height: 100%; overflow: hidden; border: 5px solid #fff7dc; border-radius: 50%; background: #25213a; box-shadow: 0 12px 30px #1b163540, inset 0 0 0 3px #d0aa50; will-change: transform; }
 .roulette-wheel-svg { display: block; width: 100%; height: 100%; }
+.roulette-controls { display: grid; gap: 8px; max-width: 380px; margin: 0 auto; padding: 4px 12px 12px; }
+.roulette-power-scale { display: flex; justify-content: space-between; margin-top: -5px; color: #9691a4; font-size: 9px; }
 .race-share-bar { display: flex; width: 100%; height: 35px; overflow: hidden; margin: 14px 0; border: 2px solid #fff; border-radius: 12px; background: #f1eef7; box-shadow: 0 4px 14px #34276310; }
 .race-share-bar span { display: grid; min-width: 0; flex: 0 0 auto; place-items: center; overflow: hidden; color: #fff; font-size: 10px; font-weight: 950; text-shadow: 0 1px 3px #1c173866; transition: width .3s ease; }
 .race-share-mini { height: 11px; margin: 4px 0 7px; border-width: 1px; border-radius: 999px; }
-.race-track-frame { overflow: hidden; border: 1px solid #ebe8f2; border-radius: 17px; background: linear-gradient(#fffdf7, #fbfaff); }
+.race-live-shell { max-width: 560px; margin-inline: auto; }
+.race-track-frame { width: min(100%, 420px); overflow: hidden; margin: 10px auto; border: 1px solid #ebe8f2; border-radius: 17px; background: linear-gradient(#fffdf7, #fbfaff); }
 .race-track-canvas { display: block; width: 100%; height: auto; }
+.race-track-canvas.is-aiming { touch-action: none; cursor: ew-resize; }
+.physics-drop-game { display: flex; flex-direction: column; }
+.race-drop-controls { display: grid; gap: 8px; padding: 12px 14px 14px; border-top: 1px solid #ebe8f2; background: #fff; }
+.race-drop-controls label, .roulette-controls label { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: #5d5872; font-size: 11px; font-weight: 850; }
+.race-drop-controls label b, .roulette-controls output { color: #7052d3; font-size: 12px; }
+.race-drop-controls input[type="range"], .roulette-controls input[type="range"] { width: 100%; accent-color: #7657e7; }
+.race-drop-controls .race-primary, .roulette-controls .race-primary { width: 100%; margin: 0; }
+.race-drop-controls small, .roulette-controls > small { color: #8a8799; font-size: 9px; line-height: 1.45; text-align: center; }
 .race-count-strip { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px 9px; margin: 7px 0; }
 .race-count-strip > span { display: flex; min-width: 0; align-items: center; gap: 6px; color: #5f5b72; font-size: 10px; }
 .race-count-strip i { width: 8px; height: 8px; flex: 0 0 8px; border-radius: 50%; }
 .race-count-strip b { margin-left: auto; color: #544394; font-size: 11px; }
+.race-game-back { display: inline-flex; min-height: 36px; align-items: center; padding: 0 4px; border: 0; background: transparent; color: #81799a; font-size: 10px; font-weight: 850; }
+.race-game-back:hover { color: #654bd1; }
 .race-result-inline { margin: 4px 0 8px; text-align: center; }
 .race-result-inline > strong { color: #59431b; font-size: 16px; }
 .race-result-inline > p { margin: 3px 0 5px; color: #7c715d; font-size: 10px; }

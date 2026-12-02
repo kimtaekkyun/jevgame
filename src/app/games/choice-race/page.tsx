@@ -52,6 +52,7 @@ export default function ChoiceRacePage() {
   const [draftOption, setDraftOption] = useState("");
   const [rankedOptions, setRankedOptions] = useState<RankedOption[]>([]);
   const [selectedGame, setSelectedGame] = useState<GameMode | null>(null);
+  const [gameStarted, setGameStarted] = useState(false);
   const [winnerId, setWinnerId] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [runId, setRunId] = useState(0);
@@ -125,11 +126,27 @@ export default function ChoiceRacePage() {
     }
   }
 
-  function startSelectedGame() {
+  function openGame(game: GameMode) {
+    setSelectedGame(game);
+    setWinnerId(null);
+    setGameStarted(false);
+    setRunId((current) => current + 1);
+    setPhase(game);
+  }
+
+  function replayGame() {
     if (!selectedGame) return;
     setWinnerId(null);
+    setGameStarted(false);
     setRunId((current) => current + 1);
     setPhase(selectedGame);
+  }
+
+  function chooseAnotherGame() {
+    setSelectedGame(null);
+    setWinnerId(null);
+    setGameStarted(false);
+    setPhase("chooseGame");
   }
 
   function finishGame(id: string) {
@@ -144,6 +161,7 @@ export default function ChoiceRacePage() {
     setDraftOption("");
     setRankedOptions([]);
     setSelectedGame(null);
+    setGameStarted(false);
     setWinnerId(null);
     setError("");
     setStep(0);
@@ -281,16 +299,15 @@ export default function ChoiceRacePage() {
           </ol>
           <p className="race-prompt-kicker race-mode-kicker">이 확률로 플레이하기</p>
           <div className="race-mode-grid" role="group" aria-label="게임 선택">
-            <button className={`race-mode-option ${selectedGame === "drop" ? "is-selected" : ""}`} type="button" aria-pressed={selectedGame === "drop"} onClick={() => setSelectedGame("drop")}>
-              <span>🔮</span><b>구슬 하나 떨어뜨리기</b><small>넓은 확률 영역일수록 구슬이 들어갈 공간도 넓어요.</small>
+            <button className="race-mode-option" type="button" onClick={() => openGame("drop")}>
+              <span>🔮</span><b>구슬 하나 떨어뜨리기</b><small>출발 위치를 직접 정하고, 구슬이 어디에 착지하는지 봐요.</small>
             </button>
-            <button className={`race-mode-option ${selectedGame === "roulette" ? "is-selected" : ""}`} type="button" aria-pressed={selectedGame === "roulette"} onClick={() => setSelectedGame("roulette")}>
-              <span>🎡</span><b>확률 룰렛</b><small>확률 크기만큼 칸을 나눈 룰렛을 돌려요.</small>
+            <button className="race-mode-option" type="button" onClick={() => openGame("roulette")}>
+              <span>🎡</span><b>확률 룰렛</b><small>돌리는 힘을 정하고, 확률 크기만큼 나뉜 칸을 돌려요.</small>
             </button>
           </div>
           <div className="race-actions">
             <button className="race-secondary" type="button" onClick={goBack}>← 선택지 수정</button>
-            <button className="race-primary" type="button" onClick={startSelectedGame} disabled={!selectedGame}>선택한 게임 시작 <span>→</span></button>
           </div>
         </section>
       )}
@@ -299,9 +316,11 @@ export default function ChoiceRacePage() {
         <section className="race-card-shell race-live-shell">
           <div className="race-ready-head">
             <p className="race-prompt-kicker">{phase === "results" ? "Jev 확률 게임 결과" : selectedGame === "drop" ? "PHYSICS DROP" : "PROBABILITY ROULETTE"}</p>
-            <h1 className="race-prompt-title">{phase === "results" ? `이번 결과: ${winner?.label ?? "—"}` : selectedGame === "drop" ? "구슬은 어디로 떨어질까요?" : "룰렛이 어디에 멈출까요?"}</h1>
-            {phase !== "results" && <p>{selectedGame === "drop" ? "구슬은 자유롭게 튕기고, 바닥의 확률 영역 중 하나에 떨어져요." : "룰렛 칸 크기가 확률과 같아요. 한 번의 회전으로 결과를 확인해요."}</p>}
+            <h1 className="race-prompt-title">{phase === "results" ? `이번 결과: ${winner?.label ?? "—"}` : selectedGame === "drop" ? gameStarted ? "구슬이 어디로 떨어질까요?" : "출발 위치를 정해주세요" : gameStarted ? "룰렛이 어디에 멈출까요?" : "얼마나 세게 돌릴까요?"}</h1>
+            {phase !== "results" && <p>{selectedGame === "drop" ? gameStarted ? "구슬이 범퍼에 튕기며 바닥 영역을 향해 가요." : "위치를 정하고 버튼을 눌러 구슬을 떨어뜨리세요." : gameStarted ? "설정한 힘으로 룰렛이 회전하고 있어요." : "돌리는 힘을 조절한 뒤 버튼을 눌러주세요."}</p>}
           </div>
+
+          {phase !== "results" && !gameStarted && <button className="race-game-back" type="button" onClick={chooseAnotherGame}>← 게임 방식 바꾸기</button>}
 
           {phase === "results" && winner && (
             <div className="race-result-inline">
@@ -316,21 +335,21 @@ export default function ChoiceRacePage() {
 
           <div className="race-track-frame">
             {selectedGame === "drop" && (phase === "drop" || phase === "results") && (
-              <PhysicsDrop options={rankedOptions} runId={runId} onFinish={finishGame} />
+              <PhysicsDrop key={`drop-${runId}`} options={rankedOptions} runId={runId} onStart={() => setGameStarted(true)} onFinish={finishGame} />
             )}
             {selectedGame === "roulette" && (phase === "roulette" || phase === "results") && (
-              <RouletteGame options={rankedOptions} runId={runId} onFinish={finishGame} />
+              <RouletteGame key={`roulette-${runId}`} options={rankedOptions} runId={runId} onStart={() => setGameStarted(true)} onFinish={finishGame} />
             )}
           </div>
 
           {phase === "results" ? (
             <div className="race-actions">
-              <button className="race-secondary" type="button" onClick={() => { setWinnerId(null); setSelectedGame(null); setPhase("chooseGame"); }}>다른 게임 선택</button>
-              <button className="race-primary" type="button" onClick={startSelectedGame}>같은 게임 다시 하기 <span>↻</span></button>
+              <button className="race-secondary" type="button" onClick={chooseAnotherGame}>다른 게임 선택</button>
+              <button className="race-primary" type="button" onClick={replayGame}>같은 게임 다시 하기 <span>↻</span></button>
             </div>
-          ) : (
-            <p className="race-status" role="status">{selectedGame === "drop" ? "구슬이 코스를 통과하고 있어요…" : "룰렛이 빙글빙글 도는 중이에요…"}</p>
-          )}
+          ) : !gameStarted ? (
+            <p className="race-status" role="status">{selectedGame === "drop" ? "화면에서 구슬을 끌어 출발 위치를 정하세요." : "회전 세기를 선택하고 직접 돌려보세요."}</p>
+          ) : null}
           <p className="race-disclaimer">바닥 면적과 룰렛 칸은 Jev 확률에 비례해요. 한 번의 게임 결과는 랜덤하게 달라질 수 있습니다.</p>
         </section>
       )}

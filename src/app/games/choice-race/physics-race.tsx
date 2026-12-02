@@ -25,8 +25,8 @@ const RELEASE_INTERVAL_MS = 175;
 const BASE_RADIUS = 5;
 
 type Sector = { runner: Runner; color: string; left: number; right: number };
-type ActiveMarble = { runner: Runner; body: Matter.Body; color: string; radius: number; trail: { x: number; y: number }[] };
-type PocketMarble = { runner: Runner; color: string; sectorIndex: number };
+type ActiveMarble = { body: Matter.Body; color: string; radius: number; trail: { x: number; y: number }[] };
+type PocketMarble = { color: string; sectorIndex: number };
 type Particle = { x: number; y: number; vx: number; vy: number; life: number; color: string };
 
 function buildSectors(runners: Runner[], width: number): Sector[] {
@@ -52,6 +52,7 @@ export default function PhysicsRace({ runners, runId, onProgress, onFinish }: Pr
     const compact = window.innerWidth <= 600;
     const HEIGHT = compact ? Math.round(Math.max(380, Math.min(450, window.innerHeight * 0.54))) : 660;
     const SCORE_LINE = HEIGHT - 72;
+    const CAPTURE_LINE = HEIGHT - 12;
     const START_Y = 48;
     const PEG_ROWS = compact ? 8 : 13;
     const STEP_MS = 1000 / 60;
@@ -67,15 +68,15 @@ export default function PhysicsRace({ runners, runId, onProgress, onFinish }: Pr
     context.setTransform(dpr, 0, 0, dpr, 0, 0);
 
     const sectors = buildSectors(runners, WIDTH);
-    const minSectorWidth = Math.min(...sectors.map((sector) => sector.right - sector.left).filter((width) => width > 0), WIDTH);
-    const WALL_THICKNESS = Math.min(1.6, Math.max(0.08, minSectorWidth * 0.1));
+    const WALL_THICKNESS = 1.4;
+    const SLOT_HEIGHT = HEIGHT - SCORE_LINE;
     const dividerXs = [...new Set(sectors.slice(0, -1).map((sector) => sector.right).filter((x) => x > 0 && x < WIDTH))];
     const dividers = dividerXs.map((x) => Matter.Bodies.rectangle(
       x,
-      SCORE_LINE / 2,
+      SCORE_LINE + SLOT_HEIGHT / 2,
       WALL_THICKNESS,
-      SCORE_LINE,
-      { isStatic: true, label: "choice-area-divider" },
+      SLOT_HEIGHT + 10,
+      { isStatic: true, label: "choice-pocket-divider" },
     ));
     const sideWalls = [
       Matter.Bodies.rectangle(-WALL_THICKNESS / 2, HEIGHT / 2, WALL_THICKNESS, HEIGHT, { isStatic: true, label: "side-wall" }),
@@ -84,23 +85,17 @@ export default function PhysicsRace({ runners, runId, onProgress, onFinish }: Pr
     ];
 
     const pegs: Matter.Body[] = [];
-    for (const sector of sectors) {
-      const sectorWidth = sector.right - sector.left;
-      const columns = Math.floor(sectorWidth / 31);
-      for (let row = 0; row < PEG_ROWS; row += 1) {
-        const y = 104 + (row * (SCORE_LINE - 146)) / Math.max(1, PEG_ROWS - 1);
-        const spacing = sectorWidth / Math.max(1, columns);
-        for (let column = 0; column < columns; column += 1) {
-          const offset = row % 2 === 0 ? 0 : spacing / 2;
-          const x = sector.left + spacing * (column + 0.5) + offset;
-          if (x < sector.left + 8 || x > sector.right - 8) continue;
-          pegs.push(Matter.Bodies.circle(x + (Math.random() - 0.5) * 5, y, 4, {
-            isStatic: true,
-            restitution: 0.73,
-            friction: 0,
-            label: "bumper",
-          }));
-        }
+    const pegSpacing = 31;
+    for (let row = 0; row < PEG_ROWS; row += 1) {
+      const y = 104 + (row * (SCORE_LINE - 146)) / Math.max(1, PEG_ROWS - 1);
+      const offset = row % 2 === 0 ? 0 : pegSpacing / 2;
+      for (let x = 15 + offset; x < WIDTH - 10; x += pegSpacing) {
+        pegs.push(Matter.Bodies.circle(x + (Math.random() - 0.5) * 7, y, 4, {
+          isStatic: true,
+          restitution: 0.73,
+          friction: 0,
+          label: "bumper",
+        }));
       }
     }
 
@@ -120,12 +115,19 @@ export default function PhysicsRace({ runners, runId, onProgress, onFinish }: Pr
     let didFinish = false;
     const startedAt = spawnAt;
 
-    const landMarble = (marble: ActiveMarble, sectorIndex: number) => {
+    const sectorAtX = (x: number) => {
+      const found = sectors.findIndex((sector, index) => x >= sector.left && (x < sector.right || index === sectors.length - 1));
+      return found >= 0 ? found : sectors.length - 1;
+    };
+
+    const landMarble = (marble: ActiveMarble) => {
       Matter.Composite.remove(engine.world, marble.body);
-      counts[marble.runner.id] += 1;
-      pocketed.push({ runner: marble.runner, color: marble.color, sectorIndex });
+      const sectorIndex = sectorAtX(marble.body.position.x);
+      const sector = sectors[sectorIndex];
+      counts[sector.runner.id] += 1;
+      pocketed.push({ color: sector.color, sectorIndex });
       settled += 1;
-      const burstX = (sectors[sectorIndex].left + sectors[sectorIndex].right) / 2;
+      const burstX = Math.max(sector.left, Math.min(sector.right, marble.body.position.x));
       for (let index = 0; index < 6; index += 1) {
         const angle = (Math.PI * 2 * index) / 6;
         particles.push({
@@ -141,30 +143,18 @@ export default function PhysicsRace({ runners, runId, onProgress, onFinish }: Pr
     };
 
     const launchMarble = () => {
-      // A uniform horizontal draw lands in each option's exact probability-sized area.
-      const areaDraw = Math.random() * WIDTH;
-      const sampledIndex = sectors.findIndex((sector, index) =>
-        areaDraw >= sector.left && (areaDraw < sector.right || index === sectors.length - 1),
-      );
-      const sectorIndex = sampledIndex >= 0 ? sampledIndex : sectors.length - 1;
-      const sector = sectors[sectorIndex];
-      const sectorWidth = sector.right - sector.left;
-      const radius = Math.max(0.08, Math.min(BASE_RADIUS, (sectorWidth - WALL_THICKNESS * 2) / 2));
-      const minX = sector.left + radius + WALL_THICKNESS;
-      const maxX = sector.right - radius - WALL_THICKNESS;
-      const startX = maxX > minX
-        ? minX + Math.random() * (maxX - minX)
-        : (sector.left + sector.right) / 2;
+      const radius = BASE_RADIUS;
+      const startX = radius + Math.random() * (WIDTH - radius * 2);
       const body = Matter.Bodies.circle(startX, START_Y, radius, {
         restitution: 0.62,
         friction: 0.01,
         frictionAir: 0.002,
         density: 0.001,
-        label: `marble:${sector.runner.id}`,
+        label: "unassigned-marble",
       });
-      Matter.Body.setVelocity(body, { x: (Math.random() - 0.5) * 0.8, y: 0.12 + Math.random() * 0.12 });
+      Matter.Body.setVelocity(body, { x: (Math.random() - 0.5) * 1.8, y: 0.12 + Math.random() * 0.12 });
       Matter.Composite.add(engine.world, body);
-      active.push({ runner: sector.runner, body, color: sector.color, radius, trail: [] });
+      active.push({ body, color: "#f3d985", radius, trail: [] });
       launched += 1;
     };
 
@@ -179,29 +169,27 @@ export default function PhysicsRace({ runners, runId, onProgress, onFinish }: Pr
 
       for (const sector of sectors) {
         const sectorWidth = sector.right - sector.left;
-        context.fillStyle = `${sector.color}13`;
-        context.fillRect(sector.left, 0, sectorWidth, SCORE_LINE);
-        context.fillStyle = `${sector.color}cc`;
-        context.fillRect(sector.left + 1, SCORE_LINE, Math.max(0, sectorWidth - 2), HEIGHT - SCORE_LINE);
-        context.strokeStyle = `${sector.color}75`;
+        context.fillStyle = `${sector.color}d9`;
+        context.fillRect(sector.left, SCORE_LINE, sectorWidth, HEIGHT - SCORE_LINE);
+        context.strokeStyle = "#ffffffa0";
         context.lineWidth = 1;
         context.beginPath();
-        context.moveTo(sector.left, 0);
+        context.moveTo(sector.left, SCORE_LINE);
         context.lineTo(sector.left, HEIGHT);
         context.stroke();
-        if (sectorWidth >= 52) {
+        if (sectorWidth >= 48) {
           context.fillStyle = "#ffffff";
-          context.font = "900 10px system-ui, sans-serif";
+          context.font = "900 9px system-ui, sans-serif";
           context.textAlign = "center";
-          context.fillText(`${sector.runner.label} · ${Math.round(sector.runner.probability * 100)}%`, sector.left + sectorWidth / 2, 19, sectorWidth - 5);
-        context.font = "800 9px system-ui, sans-serif";
-        context.fillText(`${counts[sector.runner.id] ?? 0}개 모음`, sector.left + sectorWidth / 2, SCORE_LINE + 28);
+          context.fillText(`${sector.runner.label} · ${Math.round(sector.runner.probability * 100)}%`, sector.left + sectorWidth / 2, SCORE_LINE + 12, sectorWidth - 4);
+          context.font = "800 8px system-ui, sans-serif";
+          context.fillText(`${counts[sector.runner.id] ?? 0}개`, sector.left + sectorWidth / 2, SCORE_LINE + 27);
         }
       }
-      context.strokeStyle = "#ffffff80";
+      context.strokeStyle = "#ffffffa0";
       context.beginPath();
-      context.moveTo(WIDTH, 0);
-      context.lineTo(WIDTH, HEIGHT);
+      context.moveTo(0, SCORE_LINE);
+      context.lineTo(WIDTH, SCORE_LINE);
       context.stroke();
 
       context.save();
@@ -264,7 +252,7 @@ export default function PhysicsRace({ runners, runId, onProgress, onFinish }: Pr
         const column = index % columns;
         const row = Math.floor(index / columns);
         const x = sector.left + (column + 0.5) * (sectorWidth / columns);
-        const y = SCORE_LINE + 10 + row * (dotRadius * 2.2);
+        const y = SCORE_LINE + 38 + row * (dotRadius * 2.2);
         if (y > HEIGHT - 2) continue;
         context.beginPath();
         context.arc(x, y, dotRadius, 0, Math.PI * 2);
@@ -307,9 +295,8 @@ export default function PhysicsRace({ runners, runId, onProgress, onFinish }: Pr
         accumulator -= STEP_MS;
         for (let index = active.length - 1; index >= 0; index -= 1) {
           const marble = active[index];
-          if (marble.body.position.y + marble.radius < SCORE_LINE) continue;
-          const sectorIndex = sectors.findIndex((sector) => sector.runner.id === marble.runner.id);
-          landMarble(marble, Math.max(0, sectorIndex));
+          if (marble.body.position.y + marble.radius < CAPTURE_LINE) continue;
+          landMarble(marble);
           active.splice(index, 1);
         }
       }
@@ -338,10 +325,7 @@ export default function PhysicsRace({ runners, runId, onProgress, onFinish }: Pr
         return;
       }
       if (elapsedMs >= MAX_RACE_MS) {
-        for (const marble of [...active]) {
-          const sectorIndex = sectors.findIndex((sector) => sector.runner.id === marble.runner.id);
-          landMarble(marble, Math.max(0, sectorIndex));
-        }
+        for (const marble of [...active]) landMarble(marble);
         active.length = 0;
         finish();
         return;

@@ -254,7 +254,7 @@ export default function ChoiceRacePage() {
               >다음 <span>→</span></button>
             ) : (
               <button className="race-primary" type="button" onClick={() => void askJev()} disabled={phase === "loading" || options.length < 2}>
-                {phase === "loading" ? "Jev가 확률을 계산하는 중…" : <>Jev에게 묻고 출발선 보기 <span>→</span></>}
+                {phase === "loading" ? "Jev가 확률을 계산하는 중…" : <>Jev에게 묻고 면적 확인 <span>→</span></>}
               </button>
             )}
           </div>

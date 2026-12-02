@@ -1,6 +1,6 @@
 # 인생은 객관식
 
-초대 코드로 입장한 뒤 게임 허브에서 **확률 레이스** 또는 **Jev Playground**를 선택하는 앱입니다. 확률 레이스는 상황·질문·선택지를 한 단계씩 입력하고, Jev가 매긴 확률을 바탕으로 구슬들이 Matter.js 물리 코스를 달립니다. Playground(`/playground`)에서는 TypeSafe Jev System One 또는 OpenRouter Jev Decisions API에 `choice`, `noul`, `score`, `box` 유형의 질문을 직접 구성해 물어볼 수 있습니다.
+초대 코드로 입장한 뒤 게임 허브에서 **Choice 게임** 또는 **Jev Playground**를 선택하는 앱입니다. Choice 게임은 상황·질문·선택지를 한 단계씩 입력해 Jev의 확률을 받고, 결과를 본 뒤 물리 구슬 드롭이나 룰렛 중 하나를 고릅니다. Playground(`/playground`)에서는 TypeSafe Jev System One 또는 OpenRouter Jev Decisions API에 `choice`, `noul`, `score`, `box` 유형의 질문을 직접 구성해 물어볼 수 있습니다.
 
 ## 시작하기
 
@@ -48,7 +48,7 @@ npm run dev
 
 ## 지원 기능
 
-- **확률 레이스**: 상황, 질문, 선택지를 모바일에 맞게 하나씩 입력합니다. 경기장 바닥을 Jev 확률과 같은 비율의 영역으로 나누고, 100개의 구슬이 물리 코스를 통과해 각 영역에 모인 개수로 순위를 정합니다. 80% 선택지는 전체 바닥의 80%를 차지합니다. 같은 확률로 재경주하면 Jev API를 다시 호출하지 않습니다.
+- **Choice 게임**: Jev 결과를 확인한 뒤 두 가지 연출을 선택합니다. **구슬 하나 떨어뜨리기**는 물리 코스를 통과한 구슬의 착지 영역으로 결과를 보여주고, **확률 룰렛**은 확률에 비례한 크기의 칸을 돌립니다. 선택지 영역 너비는 Jev 확률에 맞춰 표시됩니다.
 - **Playground (`/playground`)**: State와 여러 typed question을 자유롭게 구성하고, 「바로 결과 보기」 또는 결과 연출을 선택합니다.
 - **Choice**: Playground에서 선택지와 설명을 입력하면 사다리 타기로 보여줍니다. 출발 자리를 고르면 아래 선택지가 바로 공개되고, Jev의 선택은 도착 칸에서 확인합니다.
 - **Noul**: 예/아니오 조건의 확률을 확인하며, 필요하면 true/false 기준을 지정합니다. 연출은 동전 던지기이고, 동전 앞·뒷면에는 true/false 기준 문구가 표시됩니다.

@@ -3,12 +3,13 @@
 import Link from "next/link";
 import { useRef, useState } from "react";
 import type { FormEvent } from "react";
-import PhysicsRace, { TOTAL_MARBLES } from "./physics-race";
-import type { RaceProgress } from "./physics-race";
+import PhysicsDrop from "./physics-race";
+import RouletteGame from "./roulette-game";
 
 type Option = { id: string; label: string };
 type RankedOption = Option & { probability: number };
-type Phase = "setup" | "loading" | "ready" | "racing" | "results";
+type Phase = "setup" | "loading" | "chooseGame" | "drop" | "roulette" | "results";
+type GameMode = "drop" | "roulette";
 
 const MAX_OPTIONS = 6;
 const COLORS = ["#7354e4", "#f18a45", "#2e9b77", "#e35c79", "#4187d2", "#c29428"];
@@ -50,8 +51,8 @@ export default function ChoiceRacePage() {
   const [options, setOptions] = useState<Option[]>([]);
   const [draftOption, setDraftOption] = useState("");
   const [rankedOptions, setRankedOptions] = useState<RankedOption[]>([]);
-  const [finishOrder, setFinishOrder] = useState<string[]>([]);
-  const [raceProgress, setRaceProgress] = useState<RaceProgress>({ launched: 0, settled: 0, elapsedMs: 0, counts: {} });
+  const [selectedGame, setSelectedGame] = useState<GameMode | null>(null);
+  const [winnerId, setWinnerId] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [runId, setRunId] = useState(0);
   const optionCounter = useRef(0);
@@ -76,13 +77,13 @@ export default function ChoiceRacePage() {
   }
 
   function goBack() {
-    if (phase !== "setup" && phase !== "loading") {
+    if (phase === "chooseGame") {
       setPhase("setup");
       setStep(2);
       setError("");
       return;
     }
-    if (step > 0) {
+    if ((phase === "setup" || phase === "loading") && step > 0) {
       setStep((current) => current - 1);
       setError("");
     }
@@ -114,8 +115,9 @@ export default function ChoiceRacePage() {
       const answer = data.answers?.race_choice;
       if (!answer || answer.type !== "choice") throw new Error("Jev의 선택 결과를 읽지 못했어요. 다시 시도해 주세요.");
       setRankedOptions(normalizeProbabilities(options, answer));
-      setFinishOrder([]);
-      setPhase("ready");
+      setSelectedGame(null);
+      setWinnerId(null);
+      setPhase("chooseGame");
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "요청 중 문제가 생겼어요.");
       setPhase("setup");
@@ -123,21 +125,15 @@ export default function ChoiceRacePage() {
     }
   }
 
-  function startRace() {
-    setFinishOrder([]);
-    setRaceProgress({
-      launched: 0,
-      settled: 0,
-      elapsedMs: 0,
-      counts: Object.fromEntries(rankedOptions.map((option) => [option.id, 0])),
-    });
+  function startSelectedGame() {
+    if (!selectedGame) return;
+    setWinnerId(null);
     setRunId((current) => current + 1);
-    setPhase("racing");
+    setPhase(selectedGame);
   }
 
-  function finishRace(order: string[], counts: Record<string, number>) {
-    setFinishOrder(order);
-    setRaceProgress((current) => ({ ...current, settled: TOTAL_MARBLES, counts }));
+  function finishGame(id: string) {
+    setWinnerId(id);
     setPhase("results");
   }
 
@@ -147,15 +143,14 @@ export default function ChoiceRacePage() {
     setOptions([]);
     setDraftOption("");
     setRankedOptions([]);
-    setFinishOrder([]);
-    setRaceProgress({ launched: 0, settled: 0, elapsedMs: 0, counts: {} });
+    setSelectedGame(null);
+    setWinnerId(null);
     setError("");
     setStep(0);
     optionCounter.current = 0;
     setPhase("setup");
   }
 
-  const winnerId = finishOrder[0];
   const winner = rankedOptions.find((option) => option.id === winnerId);
   const activeStep = phase === "setup" || phase === "loading" ? step : 2;
 
@@ -261,16 +256,16 @@ export default function ChoiceRacePage() {
         </section>
       )}
 
-      {phase === "ready" && (
+      {phase === "chooseGame" && (
         <section className="race-card-shell">
           <div className="race-ready-head">
-            <p className="race-prompt-kicker">Jev의 확률로 경기장 면적을 나눴어요</p>
-            <h1 className="race-prompt-title">출발 준비</h1>
-            <p>상황: {stateText}<br />질문: {question}</p>
+            <p className="race-prompt-kicker">Jev가 먼저 판단했어요</p>
+            <h1 className="race-prompt-title">어떤 게임으로 확인할까요?</h1>
+            <p>Jev의 1순위: <b>{rankedOptions[0]?.label}</b> · {Math.round((rankedOptions[0]?.probability ?? 0) * 100)}%</p>
           </div>
-          <div className="race-share-bar" role="img" aria-label="Jev 확률에 비례한 선택지별 면적">
+          <div className="race-share-bar" role="img" aria-label="선택지별 Jev 확률">
             {rankedOptions.map((option, index) => (
-              <span key={option.id} style={{ width: `${option.probability * 100}%`, background: COLORS[index % COLORS.length] }} title={`${option.label}: ${(option.probability * 100).toFixed(1)}% 면적`}>
+              <span key={option.id} style={{ width: `${option.probability * 100}%`, background: COLORS[index % COLORS.length] }} title={`${option.label}: ${(option.probability * 100).toFixed(1)}%`}>
                 {option.probability >= 0.09 ? `${Math.round(option.probability * 100)}%` : ""}
               </span>
             ))}
@@ -280,60 +275,63 @@ export default function ChoiceRacePage() {
               <li className="race-start-item" key={option.id}>
                 <span className="race-start-rank" style={{ background: COLORS[index % COLORS.length] }}>{index + 1}</span>
                 <span className="race-start-name">{option.label}</span>
-                <span className="race-start-pct">{(option.probability * 100).toFixed(1)}% 면적</span>
+                <span className="race-start-pct">{(option.probability * 100).toFixed(1)}%</span>
               </li>
             ))}
           </ol>
-          <p className="race-headstart-note"><b>80% 선택지는 경기장 바닥의 80%를 차지해요.</b> 구슬 100개가 전체 폭에서 무작위로 떨어지고, 마지막에 각 영역에 모인 개수로 순위를 정합니다.</p>
+          <p className="race-prompt-kicker race-mode-kicker">이 확률로 플레이하기</p>
+          <div className="race-mode-grid" role="group" aria-label="게임 선택">
+            <button className={`race-mode-option ${selectedGame === "drop" ? "is-selected" : ""}`} type="button" aria-pressed={selectedGame === "drop"} onClick={() => setSelectedGame("drop")}>
+              <span>🔮</span><b>구슬 하나 떨어뜨리기</b><small>넓은 확률 영역일수록 구슬이 들어갈 공간도 넓어요.</small>
+            </button>
+            <button className={`race-mode-option ${selectedGame === "roulette" ? "is-selected" : ""}`} type="button" aria-pressed={selectedGame === "roulette"} onClick={() => setSelectedGame("roulette")}>
+              <span>🎡</span><b>확률 룰렛</b><small>확률 크기만큼 칸을 나눈 룰렛을 돌려요.</small>
+            </button>
+          </div>
           <div className="race-actions">
             <button className="race-secondary" type="button" onClick={goBack}>← 선택지 수정</button>
-            <button className="race-primary" type="button" onClick={startRace}>구슬 100개 떨어뜨리기 <span>🏁</span></button>
+            <button className="race-primary" type="button" onClick={startSelectedGame} disabled={!selectedGame}>선택한 게임 시작 <span>→</span></button>
           </div>
         </section>
       )}
 
-      {(phase === "racing" || phase === "results") && (
-        <section className="race-card-shell race-live-shell" aria-live="polite">
+      {(phase === "drop" || phase === "roulette" || phase === "results") && selectedGame && (
+        <section className="race-card-shell race-live-shell">
           <div className="race-ready-head">
-            <p className="race-prompt-kicker">{phase === "racing" ? "100개 구슬 · 물리 추첨" : "마지막 구슬이 영역에 들어왔어요"}</p>
-            <h1 className="race-prompt-title">{phase === "racing" ? "누가 더 많이 모았을까요?" : "이번 레이스 순위"}</h1>
-            {phase === "racing" && <p>{raceProgress.launched}/{TOTAL_MARBLES} 출발 · {raceProgress.settled}/{TOTAL_MARBLES} 영역 도착 · {(raceProgress.elapsedMs / 1000).toFixed(1)}초</p>}
+            <p className="race-prompt-kicker">{phase === "results" ? "Jev 확률 게임 결과" : selectedGame === "drop" ? "PHYSICS DROP" : "PROBABILITY ROULETTE"}</p>
+            <h1 className="race-prompt-title">{phase === "results" ? `이번 결과: ${winner?.label ?? "—"}` : selectedGame === "drop" ? "구슬은 어디로 떨어질까요?" : "룰렛이 어디에 멈출까요?"}</h1>
+            {phase !== "results" && <p>{selectedGame === "drop" ? "구슬은 자유롭게 튕기고, 바닥의 확률 영역 중 하나에 떨어져요." : "룰렛 칸 크기가 확률과 같아요. 한 번의 회전으로 결과를 확인해요."}</p>}
           </div>
 
-          {phase === "racing" ? (
-            <div className="race-count-strip" aria-label="현재 영역별 구슬 수">
-              {rankedOptions.map((option, index) => (
-                <span key={option.id}><i style={{ background: COLORS[index % COLORS.length] }} />{option.label} <b>{raceProgress.counts[option.id] ?? 0}</b></span>
-              ))}
-            </div>
-          ) : (
+          {phase === "results" && winner && (
             <div className="race-result-inline">
-              <strong>{winner ? `오늘의 구슬왕: ${winner.label}!` : "결과를 모으는 중…"}</strong>
-              <p>{winner ? `${raceProgress.counts[winner.id] ?? 0}개를 모았어요. ${winner.id === rankedOptions[0]?.id ? "가장 넓은 땅을 지켜냈어요!" : "작은 땅에서 역전 드라마를 썼어요!"}` : ""}</p>
-              <ol className="race-rank-lines" aria-label="최종 순위">
-                {finishOrder.map((id, index) => {
-                  const option = rankedOptions.find((runner) => runner.id === id);
-                  if (!option) return null;
-                  return <li key={id}><b>{index + 1}위</b><span>{option.label}</span><small>{raceProgress.counts[id] ?? 0}개 · 면적 {Math.round(option.probability * 100)}%</small></li>;
-                })}
-              </ol>
+              <strong>{selectedGame === "drop" ? `구슬이 ${winner.label}에 착지!` : `룰렛 결과는 ${winner.label}!`}</strong>
+              <p>Jev가 준 확률 {Math.round(winner.probability * 100)}% · {winner.id === rankedOptions[0]?.id ? "1순위가 운까지 잡았어요!" : "작은 확률을 뚫은 대역전!"}</p>
             </div>
           )}
-          <div className="race-share-bar race-share-mini" role="img" aria-label="진행 중인 선택지별 면적 비율">
-            {rankedOptions.map((option, index) => <span key={option.id} style={{ width: `${option.probability * 100}%`, background: COLORS[index % COLORS.length] }} title={`${option.label}: ${(option.probability * 100).toFixed(1)}% 면적`} />)}
+
+          <div className="race-share-bar race-share-mini" role="img" aria-label="선택지별 면적과 룰렛 확률">
+            {rankedOptions.map((option, index) => <span key={option.id} style={{ width: `${option.probability * 100}%`, background: COLORS[index % COLORS.length] }} title={`${option.label}: ${(option.probability * 100).toFixed(1)}%`} />)}
           </div>
+
           <div className="race-track-frame">
-            <PhysicsRace runners={rankedOptions} runId={runId} onProgress={setRaceProgress} onFinish={finishRace} />
+            {selectedGame === "drop" && (phase === "drop" || phase === "results") && (
+              <PhysicsDrop options={rankedOptions} runId={runId} onFinish={finishGame} />
+            )}
+            {selectedGame === "roulette" && (phase === "roulette" || phase === "results") && (
+              <RouletteGame options={rankedOptions} runId={runId} onFinish={finishGame} />
+            )}
           </div>
-          {phase === "racing" ? (
-            <p className="race-status" role="status">구슬이 각자 뽑힌 영역으로 굴러가고 있어요…</p>
-          ) : (
+
+          {phase === "results" ? (
             <div className="race-actions">
-              <button className="race-secondary" type="button" onClick={startOver}>처음부터</button>
-              <button className="race-primary" type="button" onClick={startRace}>다시 구슬 100개 <span>↻</span></button>
+              <button className="race-secondary" type="button" onClick={() => { setWinnerId(null); setSelectedGame(null); setPhase("chooseGame"); }}>다른 게임 선택</button>
+              <button className="race-primary" type="button" onClick={startSelectedGame}>같은 게임 다시 하기 <span>↻</span></button>
             </div>
+          ) : (
+            <p className="race-status" role="status">{selectedGame === "drop" ? "구슬이 코스를 통과하고 있어요…" : "룰렛이 빙글빙글 도는 중이에요…"}</p>
           )}
-          <p className="race-disclaimer">선택지별 바닥 너비는 Jev 확률과 정확히 비례합니다. 실제 구슬 수는 무작위 물리 레이스 결과예요.</p>
+          <p className="race-disclaimer">바닥 면적과 룰렛 칸은 Jev 확률에 비례해요. 한 번의 게임 결과는 랜덤하게 달라질 수 있습니다.</p>
         </section>
       )}
     </main>

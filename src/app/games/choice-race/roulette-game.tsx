@@ -24,7 +24,6 @@ function slicePath(start: number, end: number) {
 
 export default function RouletteGame({ options, runId, onStart, onFinish }: Props) {
   const wheelRef = useRef<HTMLDivElement>(null);
-  const [power, setPower] = useState(5);
   const [started, setStarted] = useState(false);
   const [finished, setFinished] = useState(false);
   const callbacksRef = useRef({ onStart, onFinish });
@@ -52,20 +51,21 @@ export default function RouletteGame({ options, runId, onStart, onFinish }: Prop
     }
     const randomAngle = roll * 360;
     const stopOffset = (360 - randomAngle) % 360;
-    const rotations = 5 + power * 1.7 + Math.random() * 2;
+    const spinPower = 4 + Math.random() * 6;
+    const rotations = 7 + spinPower * 1.5 + Math.random() * 2;
     const animation = wheel.animate(
       [
         { transform: "rotate(0deg)" },
         { transform: `rotate(${rotations * 360 + stopOffset}deg)` },
       ],
-      { duration: 4300 + power * 520, easing: "cubic-bezier(.1,.68,.14,1)", fill: "forwards" },
+      { duration: 6000 + spinPower * 500, easing: "cubic-bezier(.1,.68,.14,1)", fill: "forwards" },
     );
     animation.onfinish = () => {
       setFinished(true);
       callbacksRef.current.onFinish(winnerId);
     };
     return () => animation.cancel();
-  }, [options, runId, started, power]);
+  }, [options, runId, started]);
 
   const sectors = options.map((option, index) => {
     const start = options.slice(0, index).reduce((sum, previous) => sum + previous.probability * 360, 0);
@@ -100,13 +100,10 @@ export default function RouletteGame({ options, runId, onStart, onFinish }: Prop
         </div>
       </div>
       <div className="roulette-controls">
-        <label htmlFor="roulette-power">돌리는 힘 <output>{power * 10}%</output></label>
-        <input id="roulette-power" type="range" min="1" max="10" value={power} disabled={started} onChange={(event) => setPower(Number(event.target.value))} />
-        <div className="roulette-power-scale"><span>살살</span><span>강하게</span></div>
         <button className="race-primary" type="button" onClick={startSpin} disabled={started || finished}>
-          {finished ? "룰렛 결과 완료" : started ? "룰렛 회전 중…" : `파워 ${power * 10}%로 룰렛 돌리기`}
+          {finished ? "룰렛 결과 완료" : started ? "룰렛 회전 중…" : "룰렛 돌리기"}
         </button>
-        <small>힘은 회전 수와 속도를 바꿔요. 당첨 확률은 룰렛 칸의 크기로 정해집니다.</small>
+        <small>회전 세기는 매번 무작위로 정해져요. 당첨 확률은 룰렛 칸의 크기로 정해집니다.</small>
       </div>
     </div>
   );

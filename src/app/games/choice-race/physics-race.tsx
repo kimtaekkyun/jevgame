@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type { PointerEvent as ReactPointerEvent } from "react";
 import Matter from "matter-js";
 
 type Option = { id: string; label: string; probability: number };
@@ -26,31 +25,11 @@ function createSectors(options: Option[], width: number): Sector[] {
 
 export default function PhysicsDrop({ options, runId, onStart, onFinish }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const [dropPercent, setDropPercent] = useState(50);
   const [started, setStarted] = useState(false);
-  const dropPercentRef = useRef(dropPercent);
+  const dropXRef = useRef<number | null>(null);
+  const pegLayoutRef = useRef<{ runId: number; points: { x: number; y: number }[] } | null>(null);
   const callbacksRef = useRef({ onStart, onFinish });
-  useEffect(() => { dropPercentRef.current = dropPercent; }, [dropPercent]);
   useEffect(() => { callbacksRef.current = { onStart, onFinish }; }, [onStart, onFinish]);
-
-  function changeDropPercent(value: number) {
-    const nextValue = Math.max(0, Math.min(100, value));
-    dropPercentRef.current = nextValue;
-    setDropPercent(nextValue);
-  }
-
-  function handlePointerDown(event: ReactPointerEvent<HTMLCanvasElement>) {
-    if (started) return;
-    event.currentTarget.setPointerCapture(event.pointerId);
-    const bounds = event.currentTarget.getBoundingClientRect();
-    changeDropPercent(((event.clientX - bounds.left) / bounds.width) * 100);
-  }
-
-  function handlePointerMove(event: ReactPointerEvent<HTMLCanvasElement>) {
-    if (started || event.buttons === 0) return;
-    const bounds = event.currentTarget.getBoundingClientRect();
-    changeDropPercent(((event.clientX - bounds.left) / bounds.width) * 100);
-  }
 
   function startDrop() {
     if (started) return;
@@ -85,23 +64,25 @@ export default function PhysicsDrop({ options, runId, onStart, onFinish }: Props
       positionIterations: 7,
       velocityIterations: 5,
     });
-    const pegs: Matter.Body[] = [];
-    for (let row = 0; row < ROWS; row += 1) {
-      const y = 80 + (row * (AREA_TOP - 110)) / Math.max(1, ROWS - 1);
-      const spacing = 34;
-      const offset = row % 2 ? spacing / 2 : 0;
-      for (let x = 24 + offset; x < W / 2 - 8; x += spacing) {
-        const jitteredX = x + (Math.random() - 0.5) * 5;
-        for (const pegX of [jitteredX, W - jitteredX]) {
-          pegs.push(Matter.Bodies.circle(pegX, y, 3.8, {
-            isStatic: true,
-            restitution: 0.82,
-            friction: 0,
-            label: "bumper",
-          }));
+    if (!pegLayoutRef.current || pegLayoutRef.current.runId !== runId) {
+      const points: { x: number; y: number }[] = [];
+      for (let row = 0; row < ROWS; row += 1) {
+        const y = 80 + (row * (AREA_TOP - 110)) / Math.max(1, ROWS - 1);
+        const spacing = 34;
+        const offset = row % 2 ? spacing / 2 : 0;
+        for (let x = 24 + offset; x < W / 2 - 8; x += spacing) {
+          const jitteredX = x + (Math.random() - 0.5) * 5;
+          points.push({ x: jitteredX, y }, { x: W - jitteredX, y });
         }
       }
+      pegLayoutRef.current = { runId, points };
     }
+    const pegs = pegLayoutRef.current.points.map(({ x, y }) => Matter.Bodies.circle(x, y, 3.8, {
+      isStatic: true,
+      restitution: 0.82,
+      friction: 0,
+      label: "bumper",
+    }));
     const dividers = sectors.slice(0, -1).map((sector) => Matter.Bodies.rectangle(
       sector.right,
       AREA_TOP + (H - AREA_TOP) / 2,
@@ -116,7 +97,8 @@ export default function PhysicsDrop({ options, runId, onStart, onFinish }: Props
     ];
     Matter.Composite.add(engine.world, [...pegs, ...dividers, ...walls]);
 
-    const startX = DROP_MARGIN + (dropPercentRef.current / 100) * (W - DROP_MARGIN * 2);
+    if (dropXRef.current === null) dropXRef.current = DROP_MARGIN + Math.random() * (W - DROP_MARGIN * 2);
+    const startX = dropXRef.current;
     const ball = Matter.Bodies.circle(startX, 38, BALL_RADIUS, {
       isStatic: !started,
       restitution: 0.72,
@@ -255,8 +237,6 @@ export default function PhysicsDrop({ options, runId, onStart, onFinish }: Props
 
     if (!started) {
       const previewFrame = () => {
-        const x = DROP_MARGIN + (dropPercentRef.current / 100) * (W - DROP_MARGIN * 2);
-        Matter.Body.setPosition(ball, { x, y: 38 });
         draw();
         rafId = window.requestAnimationFrame(previewFrame);
       };
@@ -346,19 +326,15 @@ export default function PhysicsDrop({ options, runId, onStart, onFinish }: Props
   return (
     <div className="physics-drop-game">
       <canvas
-        className={`race-track-canvas ${started ? "" : "is-aiming"}`}
+        className="race-track-canvas"
         ref={canvasRef}
-        aria-label="구슬의 출발 위치를 정하고 바닥의 확률 영역으로 떨어뜨립니다"
+        aria-label="구슬 하나가 무작위 출발점에서 물리 코스를 지나 확률 크기별 포켓 중 하나에 떨어집니다"
         role="img"
-        onPointerDown={handlePointerDown}
-        onPointerMove={handlePointerMove}
       />
       {!started && (
         <div className="race-drop-controls">
-          <label htmlFor="drop-position">구슬 놓을 위치 <b>{Math.round(dropPercent)}%</b></label>
-          <input id="drop-position" type="range" min="0" max="100" value={dropPercent} onChange={(event) => changeDropPercent(Number(event.target.value))} />
-          <button className="race-primary" type="button" onClick={startDrop}>이 위치에서 구슬 떨어뜨리기 <span>↓</span></button>
-          <small>구슬을 코스 위에서 좌우로 끌어도 위치를 정할 수 있어요.</small>
+          <button className="race-primary" type="button" onClick={startDrop}>구슬 떨어뜨리기 <span>↓</span></button>
+          <small>출발 위치와 범퍼 배치는 매번 무작위로 바뀝니다.</small>
         </div>
       )}
     </div>

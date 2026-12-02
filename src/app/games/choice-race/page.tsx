@@ -300,10 +300,10 @@ export default function ChoiceRacePage() {
           <p className="race-prompt-kicker race-mode-kicker">이 확률로 플레이하기</p>
           <div className="race-mode-grid" role="group" aria-label="게임 선택">
             <button className="race-mode-option" type="button" onClick={() => openGame("drop")}>
-              <span>🔮</span><b>구슬 하나 떨어뜨리기</b><small>출발 위치를 직접 정하고, 구슬이 어디에 착지하는지 봐요.</small>
+              <span>🔮</span><b>구슬 하나 떨어뜨리기</b><small>매번 무작위 위치에서 출발해 확률 영역 중 하나에 떨어져요.</small>
             </button>
             <button className="race-mode-option" type="button" onClick={() => openGame("roulette")}>
-              <span>🎡</span><b>확률 룰렛</b><small>돌리는 힘을 정하고, 확률 크기만큼 나뉜 칸을 돌려요.</small>
+              <span>🎡</span><b>확률 룰렛</b><small>버튼을 누르면 확률 크기만큼 나뉜 룰렛이 돌아요.</small>
             </button>
           </div>
           <div className="race-actions">
@@ -316,8 +316,8 @@ export default function ChoiceRacePage() {
         <section className="race-card-shell race-live-shell">
           <div className="race-ready-head">
             <p className="race-prompt-kicker">{phase === "results" ? "Jev 확률 게임 결과" : selectedGame === "drop" ? "PHYSICS DROP" : "PROBABILITY ROULETTE"}</p>
-            <h1 className="race-prompt-title">{phase === "results" ? `이번 결과: ${winner?.label ?? "—"}` : selectedGame === "drop" ? gameStarted ? "구슬이 어디로 떨어질까요?" : "출발 위치를 정해주세요" : gameStarted ? "룰렛이 어디에 멈출까요?" : "얼마나 세게 돌릴까요?"}</h1>
-            {phase !== "results" && <p>{selectedGame === "drop" ? gameStarted ? "구슬이 범퍼에 튕기며 바닥 영역을 향해 가요." : "위치를 정하고 버튼을 눌러 구슬을 떨어뜨리세요." : gameStarted ? "설정한 힘으로 룰렛이 회전하고 있어요." : "돌리는 힘을 조절한 뒤 버튼을 눌러주세요."}</p>}
+            <h1 className="race-prompt-title">{phase === "results" ? `이번 결과: ${winner?.label ?? "—"}` : selectedGame === "drop" ? gameStarted ? "구슬이 어디로 떨어질까요?" : "구슬이 출발할 준비를 했어요" : gameStarted ? "룰렛이 어디에 멈출까요?" : "룰렛을 돌릴 준비가 됐어요"}</h1>
+            {phase !== "results" && <p>{selectedGame === "drop" ? gameStarted ? "구슬이 범퍼에 튕기며 바닥 영역을 향해 가요." : "출발 위치는 무작위예요. 준비되면 구슬을 떨어뜨리세요." : gameStarted ? "룰렛이 무작위 세기로 회전하고 있어요." : "돌리는 힘은 자동으로 정해져요. 버튼을 눌러 룰렛을 돌리세요."}</p>}
           </div>
 
           {phase !== "results" && !gameStarted && <button className="race-game-back" type="button" onClick={chooseAnotherGame}>← 게임 방식 바꾸기</button>}
@@ -348,7 +348,7 @@ export default function ChoiceRacePage() {
               <button className="race-primary" type="button" onClick={replayGame}>같은 게임 다시 하기 <span>↻</span></button>
             </div>
           ) : !gameStarted ? (
-            <p className="race-status" role="status">{selectedGame === "drop" ? "화면에서 구슬을 끌어 출발 위치를 정하세요." : "회전 세기를 선택하고 직접 돌려보세요."}</p>
+            <p className="race-status" role="status">{selectedGame === "drop" ? "구슬 위치는 매번 무작위로 바뀌어요." : "회전 세기도 매번 무작위로 정해져요."}</p>
           ) : null}
           <p className="race-disclaimer">바닥 면적과 룰렛 칸은 Jev 확률에 비례해요. 한 번의 게임 결과는 랜덤하게 달라질 수 있습니다.</p>
         </section>

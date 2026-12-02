@@ -27,7 +27,6 @@ export default function PhysicsDrop({ options, runId, onStart, onFinish }: Props
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [started, setStarted] = useState(false);
   const dropXRef = useRef<number | null>(null);
-  const pegLayoutRef = useRef<{ runId: number; points: { x: number; y: number }[] } | null>(null);
   const callbacksRef = useRef({ onStart, onFinish });
   useEffect(() => { callbacksRef.current = { onStart, onFinish }; }, [onStart, onFinish]);
 
@@ -64,25 +63,24 @@ export default function PhysicsDrop({ options, runId, onStart, onFinish }: Props
       positionIterations: 7,
       velocityIterations: 5,
     });
-    if (!pegLayoutRef.current || pegLayoutRef.current.runId !== runId) {
-      const points: { x: number; y: number }[] = [];
-      for (let row = 0; row < ROWS; row += 1) {
-        const y = 80 + (row * (AREA_TOP - 110)) / Math.max(1, ROWS - 1);
-        const spacing = 34;
-        const offset = row % 2 ? spacing / 2 : 0;
-        for (let x = 24 + offset; x < W / 2 - 8; x += spacing) {
-          const jitteredX = x + (Math.random() - 0.5) * 5;
-          points.push({ x: jitteredX, y }, { x: W - jitteredX, y });
-        }
+    const pegs: Matter.Body[] = [];
+    const pegEdge = 20;
+    const pegColumns = 15;
+    const pegSpacing = (W - pegEdge * 2) / (pegColumns - 1);
+    for (let row = 0; row < ROWS; row += 1) {
+      const y = 80 + (row * (AREA_TOP - 110)) / Math.max(1, ROWS - 1);
+      const offset = row % 2 ? pegSpacing / 2 : 0;
+      for (let column = 0; column < pegColumns; column += 1) {
+        const x = pegEdge + offset + column * pegSpacing;
+        if (x > W - pegEdge) continue;
+        pegs.push(Matter.Bodies.circle(x, y, 3.2, {
+          isStatic: true,
+          restitution: 0.84,
+          friction: 0,
+          label: "bumper",
+        }));
       }
-      pegLayoutRef.current = { runId, points };
     }
-    const pegs = pegLayoutRef.current.points.map(({ x, y }) => Matter.Bodies.circle(x, y, 3.8, {
-      isStatic: true,
-      restitution: 0.82,
-      friction: 0,
-      label: "bumper",
-    }));
     const dividers = sectors.slice(0, -1).map((sector) => Matter.Bodies.rectangle(
       sector.right,
       AREA_TOP + (H - AREA_TOP) / 2,
@@ -334,7 +332,7 @@ export default function PhysicsDrop({ options, runId, onStart, onFinish }: Props
       {!started && (
         <div className="race-drop-controls">
           <button className="race-primary" type="button" onClick={startDrop}>구슬 떨어뜨리기 <span>↓</span></button>
-          <small>출발 위치와 범퍼 배치는 매번 무작위로 바뀝니다.</small>
+          <small>출발 위치는 매번 무작위예요. 범퍼는 고르게 배치해 막힘을 줄였어요.</small>
         </div>
       )}
     </div>

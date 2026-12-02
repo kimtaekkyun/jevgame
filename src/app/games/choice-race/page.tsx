@@ -300,7 +300,7 @@ export default function ChoiceRacePage() {
           <p className="race-prompt-kicker race-mode-kicker">이 확률로 플레이하기</p>
           <div className="race-mode-grid" role="group" aria-label="게임 선택">
             <button className="race-mode-option" type="button" onClick={() => openGame("drop")}>
-              <span>🔮</span><b>구슬 하나 떨어뜨리기</b><small>매번 무작위 위치에서 출발해 확률 영역 중 하나에 떨어져요.</small>
+              <span>🔮</span><b>구슬 하나 떨어뜨리기</b><small>매번 무작위 위치에서 출발해 규칙적인 범퍼 코스를 지나가요.</small>
             </button>
             <button className="race-mode-option" type="button" onClick={() => openGame("roulette")}>
               <span>🎡</span><b>확률 룰렛</b><small>버튼을 누르면 확률 크기만큼 나뉜 룰렛이 돌아요.</small>
